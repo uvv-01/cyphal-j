@@ -1,0 +1,33 @@
+# Phase 2 — Technical Design
+
+Phase 2 converts the Cyphal-J research direction into an evidence-based, implementable design. Decisions remain provisional where explicitly marked; no protocol conformance, performance, determinism, or hardware validation is implied by a design approval.
+
+## Step status
+
+| Step | Topic | Status | Decision |
+|---|---|---|---|
+| 2.1 | Specification baseline and technical scope | Approved working baseline | Two-track v1.0 compatibility / v1.1 forward research |
+| 2.2 | Architecture design | Adopted working baseline | Layered modular architecture |
+| 2.3 | Embedded Java platform investigation | Research completed; platform not selected | GO for further evaluation |
+| 2.4 | Implementation strategy | Approved working direction | Independent Java protocol engine + replaceable native CAN driver |
+| 2.5 | DSDL design and Java code-generation feasibility | Research completed; PoC pending | CONDITIONAL GO for custom Nunavut Java target |
+| 2.6 | Feasibility proof of concept | Not started | Next |
+| 2.7 | Testing and benchmarking plan | Pending | — |
+| 2.8 | Phase 2 final technical decision | Pending | — |
+
+## Decisions and research records
+
+- [Step 2.4 — Implementation Strategy Evaluation](./step-2.4-implementation-strategy.md)
+- [Step 2.5 — DSDL Design and Java Code-Generation Feasibility](./step-2.5-dsdl-design.md)
+- [ADR-008 — Java Protocol Engine with Replaceable Native CAN Driver](../../design/decisions/ADR-008-java-protocol-engine-native-can-driver.md)
+
+## Current working direction
+
+Cyphal-J will implement Cyphal protocol processing independently in Java. Platform-specific native code may provide CAN frame I/O, but it must not become the protocol engine. DSDL parsing and code generation will initially investigate PyDSDL and Nunavut; a custom Java target remains conditional on the Step 2.6 proof of concept.
+
+## Research integrity
+
+- A GO decision is permission to investigate or proceed within the stated scope, not proof of implementation correctness.
+- All compatibility claims require independent interoperability evidence.
+- All performance, memory, and determinism claims require reproducible measurements on specified runtimes and hardware.
+- The Cyphal protocol and specification are not authored or owned by this project.
