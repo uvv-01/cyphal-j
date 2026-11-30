@@ -11,7 +11,7 @@ Phase 2 converts the Cyphal-J research direction into an evidence-based, impleme
 | 2.3 | Embedded Java platform investigation | Research completed; platform not selected | GO for further evaluation |
 | 2.4 | Implementation strategy | Approved working direction | Independent Java protocol engine + replaceable native CAN driver |
 | 2.5 | DSDL design and Java code-generation feasibility | Research completed; executable validation pending | CONDITIONAL GO for custom Java generation |
-| 2.6 | DSDL-to-Java generator proof of concept | Research and PoC plan recorded; execution pending | CONDITIONAL GO |
+| 2.6 | DSDL-to-Java generator proof of concept | Source/API investigation and PoC plan completed; execution pending | CONDITIONAL GO |
 | 2.7 | Testing and benchmarking plan | Pending | — |
 | 2.8 | Phase 2 final technical decision | Pending | — |
 
@@ -25,11 +25,11 @@ Phase 2 converts the Cyphal-J research direction into an evidence-based, impleme
 
 ## Current working direction
 
-Cyphal-J will implement Cyphal protocol processing independently in Java. Platform-specific native code may provide CAN frame I/O, but it must not become the protocol engine. DSDL parsing and semantic analysis will reuse PyDSDL. Java generation will use Nunavut only if a clean, maintainable extension route is demonstrated; otherwise, a direct PyDSDL AST + Jinja2 generator will be evaluated without reimplementing the DSDL parser.
+Cyphal-J will implement Cyphal protocol processing independently in Java. Platform-specific native code may provide CAN frame I/O, but it must not become the protocol engine. PyDSDL will be the parser and semantic-analysis frontend. We will compare a minimal Nunavut 3.1.1 public programmatic integration against a direct PyDSDL AST + Jinja2 generator. The direct generator is the preferred fallback if Nunavut integration is fragile or requires undocumented/private mechanisms.
 
-## Current execution environment limitation
+## Execution environment
 
-The research container has Python 3.13.5 and JDK 21, but does not have Python 3.11, Nunavut, or PyDSDL installed. Network access is disabled in this container, so the pinned toolchain could not be installed here. This is an execution blocker, not a PoC failure. No generated Java, compilation, or serialization tests have been claimed.
+The research container has Python 3.13.5, OpenJDK/Javac 21, and Jinja2. Nunavut and PyDSDL are not installed, and network access is disabled in this container. Nunavut 3.1.1 metadata declares Python >=3.11 and includes Python 3.13 support, so Python 3.11 is not a hard prerequisite. The pinned dependencies still need to be installed and tested in a network-enabled local environment. No generated Java, compilation, or serialization tests have been claimed.
 
 ## Research integrity
 
