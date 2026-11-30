@@ -274,3 +274,99 @@ Do not create a release, publish a Maven Central package, or claim a usable gene
 
 ---
 **Research integrity note:** This is a PoC preparation and API-feasibility record. It is not a report of a successful executable PoC. No Java target, generated class, compiled output, passing test, protocol conformance, or Embedded Java validation is claimed.
+
+
+## 14. Additional source inspection — 1 December 2026
+
+A second source-level review refined the extension decision and corrected the initial environment assumption.
+
+### 14.1 Nunavut language extension mechanics
+
+The Nunavut 3.1.1 source shows that:
+
+- `LanguageClassLoader.to_language_module_name(name)` resolves a language name to `nunavut.lang.<name>`.
+- `load_language_module()` imports that module using Python's import machinery.
+- Language configuration is discovered from resources packaged under Nunavut's language package.
+- The CLI's custom template directories override templates for an already selected target language; they do not independently add a new target language.
+- `LanguageContextBuilder` creates contexts through the built-in loader.
+- The public `LanguageContext` and `Language` types are constructible, and `generate_all_for_language()` accepts custom code-generator class types.
+
+This means there is no obvious documented external language-plugin entry point in the inspected CLI/loader path. However, the public programmatic constructors and generator hooks make a minimal custom `LanguageContext` experiment worth testing before rejecting Nunavut entirely.
+
+**Updated route order:**
+1. Try a minimal programmatic integration using only public Nunavut classes and generator hooks.
+2. Confirm it works in a clean environment without monkey-patching, private methods, package modification, or reliance on undocumented import tricks.
+3. If it is awkward or fragile, move to direct PyDSDL AST + Jinja2.
+4. Do not treat using the built-in `py` target with Java templates as a proper Java target merely because the output extension can be overridden. It may be useful as a throwaway diagnostic, but not as the accepted architecture unless target metadata, generation semantics, support code, and maintainability are all demonstrated.
+
+### 14.2 PyDSDL provides useful public verification facilities
+
+The PyDSDL 1.25.0 documentation confirms these public top-level APIs:
+
+- `pydsdl.read_namespace()` and `pydsdl.read_files()` parse DSDL into annotated AST types.
+- `pydsdl.serialize()` serializes values according to a parsed schema.
+- `pydsdl.deserialize()` decodes bytes according to a parsed schema.
+- Composite types expose `iterate_fields_with_offsets()`, which yields fields with bit offsets and is directly relevant to code generation.
+
+This supports a direct generator architecture without reimplementing DSDL parsing or semantic validation:
+
+```text
+DSDL source
+    |
+    v
+PyDSDL public parser / annotated AST
+    |
+    v
+Cyphal-J Java generator + Jinja2
+    |
+    v
+Generated Java types and bounded serialization helpers
+```
+
+For test oracles, PyDSDL's serializer/deserializer can provide a reference independent of the Java generator. To reduce correlated-defect risk, selected vectors should additionally be checked against normative examples or another independent implementation where practical. Round trips alone remain insufficient.
+
+### 14.3 Experimental alternative reviewed
+
+The OpenCyphal-Garage `llvm-dsdl` repository was identified as another DSDL compiler/code-generation experiment. Its own README explicitly labels it experimental and warns users not to rely on it to generate types; it describes Nunavut as the production-facing product. It is therefore not selected as the PoC foundation. It may be monitored as background research, but introducing its LLVM/C++ toolchain would add unnecessary complexity to this Java generator experiment.
+
+### 14.4 Corrected local toolchain assumptions
+
+The available research container was inspected directly:
+
+- Python 3.13.5 is installed.
+- OpenJDK/Javac 21 are installed.
+- Jinja2 is installed.
+- Nunavut and PyDSDL are not installed.
+- Network access is disabled in this container.
+
+Nunavut 3.1.1 metadata declares Python >=3.11 and lists Python 3.13 support. Therefore, Python 3.11 is **not** a mandatory requirement for this experiment; Python 3.13.5 is a valid candidate to try. PyDSDL 1.25.0 is distributed as a pure-Python wheel, but its exact runtime compatibility must still be verified by installation and tests.
+
+JDK 21 can be used for the PoC compiler while targeting Java 17 bytecode/API compatibility with `javac --release 17`, provided the generated source and test harness compile under that release. This does not establish compatibility with any Embedded Java runtime.
+
+The remaining blocker in this container is that the dependencies are absent and package-network access is disabled. A local development environment with package access is needed for executable validation.
+
+### 14.5 Updated recommendation
+
+**Preferred generator foundation: PyDSDL public AST + a small Cyphal-J-owned Jinja2 generator, unless the public Nunavut programmatic integration experiment proves to be clean and materially simpler.**
+
+This recommendation is a design preference pending the executable comparison, not a final toolchain lock. PyDSDL remains the parser and semantic-analysis authority either way.
+
+The PoC must compare the two candidate routes on:
+- setup complexity and dependency count;
+- use of documented/public APIs;
+- ability to generate all required Java type forms;
+- support for deterministic output;
+- ability to share small Java serialization helpers;
+- testability against PyDSDL reference serialization;
+- long-term maintenance cost.
+
+### 14.6 References added
+
+- Nunavut 3.1.1 package metadata and supported Python classifiers: https://pypi.org/project/nunavut/3.1.1/
+- Nunavut 3.1.1 language context implementation: https://github.com/OpenCyphal/nunavut/blob/3.1.1/src/nunavut/lang/__init__.py
+- Nunavut 3.1.1 language loader implementation: https://github.com/OpenCyphal/nunavut/blob/3.1.1/src/nunavut/lang/_language.py
+- Nunavut template guide: https://nunavut.readthedocs.io/en/latest/docs/templates.html
+- PyDSDL 1.25.0 API documentation: https://pydsdl.readthedocs.io/en/stable/pages/pydsdl.html
+- Experimental LLVM DSDL project and its stated limitations: https://github.com/OpenCyphal-Garage/llvm-dsdl
+
+**Research integrity update:** This addendum improves source-level understanding and corrects the Python/JDK setup assumptions. It does not report an executable generator, compiled Java output, or passing tests.
