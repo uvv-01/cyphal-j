@@ -37,7 +37,7 @@ This plan follows the current working direction established in Step 2.4 and ADR-
 
 Step 2.6 demonstrated a narrow DSDL-to-Java generator PoC for two fixtures (F1/F2), according to its local validation report. That PoC is not a complete DSDL implementation or Cyphal transport stack. Step 2.7 therefore separates generator-level tests from later transport, protocol, hardware, and performance tests.
 
-The initial implementation and acceptance baseline is Cyphal v1.0 over CAN. Cyphal v1.1 research remains a separate forward-compatibility track. Do not combine v1.0 and v1.1 semantics into one unqualified conformance claim.
+The initial implementation and acceptance baseline is Cyphal v1.0 over CAN as a controlled compatibility and research baseline. This choice does not recommend v1.0 for new production deployments: OpenCyphal's current guidance identifies v1.0 as the older direction and does not recommend it for new designs. Cyphal v1.1 research remains a separate forward-compatibility track. Step 2.8 must explicitly decide whether the project remains a v1.0 compatibility implementation, pivots to v1.1, or adopts a staged dual-version strategy. Do not combine v1.0 and v1.1 semantics into one unqualified conformance claim.
 
 ## 3. Scope and exclusions
 
