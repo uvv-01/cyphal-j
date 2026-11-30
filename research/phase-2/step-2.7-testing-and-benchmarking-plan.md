@@ -157,8 +157,8 @@ Inject a controllable monotonic clock. Avoid tests based on arbitrary `Thread.sl
 At least one endpoint must be an independent implementation, not Cyphal-J code or a shared helper.
 
 Candidate peers:
-- **LibCANard:** independent C Cyphal/CAN implementation; its current project documentation lists v1.0 and v1.1 support.
-- **PyCyphal:** Python implementation with Cyphal/CAN support and virtual SocketCAN media. Pin an appropriate release and verify the exact v1.0 behavior/API used by the test harness.
+- **LibCANard:** independent C Cyphal/CAN implementation. Its current v5.0.0 documentation describes support for Cyphal v1.0 and v1.1; pin the exact release/commit and verify the v1.0 13-bit subject-ID API and behavior used by the harness.
+- **PyCyphal:** independent Python implementation with Cyphal/CAN support and virtual SocketCAN media. Treat it as a candidate only after confirming that the pinned release can act as a Cyphal v1.0 CAN peer for the exact test cases; do not assume current documentation/API implies v1.0 compatibility.
 
 Test both directions:
 1. Cyphal-J transmits; the reference implementation receives and validates.
@@ -362,9 +362,9 @@ The immediate next Phase 2 task is Step 2.8: consolidate the specification basel
 ## 13. References
 
 - [Cyphal v1.0 Specification](https://specification.opencyphal.org/Cyphal_Specification.pdf) — especially §§4.1, 4.1.1.7, 4.2.1, 4.2.2, and 4.2.4.
-- [OpenCyphal LibCANard](https://github.com/OpenCyphal/libcanard) — independent C Cyphal/CAN implementation.
+- [OpenCyphal LibCANard](https://github.com/OpenCyphal/libcanard) — independent C Cyphal/CAN implementation; pin v5.0.0 or an exact reviewed commit and verify the v1.0 API path before use.
 - [PyCyphal documentation](https://pycyphal.readthedocs.io/en/stable/) — Python implementation and transport documentation.
-- [PyCyphal CAN transport](https://pycyphal.readthedocs.io/en/stable/api/pycyphal.transport.can.html) — Classic CAN/CAN FD behavior and virtual media notes.
+- [PyCyphal CAN transport](https://pycyphal.readthedocs.io/en/stable/api/pycyphal.transport.can.html) — CAN transport API; v1.0 peer suitability must be verified for the pinned release.
 - [PyCyphal SocketCAN media](https://pycyphal.readthedocs.io/en/stable/api/pycyphal.transport.can.media.socketcan.html) — virtual CAN setup for repeatable testing.
 - [PyCyphal architecture](https://pycyphal.readthedocs.io/en/stable/pages/architecture.html) — tracing and virtualized transport concepts.
 - [Nunavut](https://github.com/OpenCyphal/nunavut) — DSDL source-to-source generation.
