@@ -100,7 +100,7 @@ The following weighted scores are engineering judgement used to make the trade-o
 | Development efficiency | 10% | 2 | 5 | 4 |
 | Testing and verification control | 10% | 4 | 3 | 5 |
 | Runtime portability | 5% | 4 | 2 | 4 |
-| **Weighted score** | **100%** | **3.95/5** | **3.00/5** | **4.65/5** |
+| **Weighted score** | **100%** | **3.90/5** | **3.05/5** | **4.70/5** |
 
 Strategy C wins because it preserves Java ownership of protocol processing without forcing the project to write every hardware driver from scratch.
 
