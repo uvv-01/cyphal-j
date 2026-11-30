@@ -82,7 +82,7 @@ The initial traceability map should cover:
 | Driver/software considerations | §4.2.4 | Ordering, timestamp, and driver-contract tests as applicable |
 | DSDL serialization | Specification §3 and relevant serialization clauses | Generated-type byte vectors and malformed-input tests |
 
-The traceability table must be refined against the exact specification revision used by the implementation. A test must not be labelled normative merely because it appears reasonable.
+The traceability table must be refined against the exact specification revision used by the implementation. A test must not be labelled normative merely because it appears reasonable. In particular, the CAN-ID reserved-bit tests must preserve the specification's distinct receive rules: fields that are required to be zero cause a frame to be discarded when non-zero; fields that are transmitted as one but explicitly ignored by receivers must not be treated as equivalent rejection conditions.
 
 ### Important CAN constraints to encode in tests
 
@@ -90,7 +90,7 @@ The traceability table must be refined against the exact specification revision 
 - The CAN tail byte contains start, end, toggle, and a modulo-32 transfer-ID.
 - Classic CAN has an 8-byte transport MTU and up to 7 bytes of single-frame transfer payload because the tail byte occupies one byte.
 - CAN FD supports a larger MTU, subject to controller/driver capability and CAN FD data-length granularity.
-- Multi-frame transfers require correct sequencing, final padding handling, and transfer CRC validation.
+- Multi-frame transfers require correct sequencing, final padding handling, and transfer CRC validation. For Cyphal/CAN v1.0, the CRC is CRC-16/CCITT-FALSE, is computed over the entire transfer payload including any trailing zero padding, and is appended most-significant byte first; it is not used for single-frame transfers.
 - Cyphal/CAN supports broadcast message transfers and unicast service transfers; service transfers are not broadcast.
 
 These rules must be implemented from the specification, not inferred from a reference implementation alone.
@@ -192,19 +192,19 @@ Evaluate Embedded Linux first. MicroEJ and JamaicaVM remain separate candidates;
 |---|---|---|---|
 | DSDL-01 | Primitive values | Supported signed/unsigned widths, zero, min/max, negative values | Bytes match independent vectors |
 | DSDL-02 | Bit layout | Aligned, non-byte-aligned, cross-byte fields | Exact byte-for-byte match |
-| DSDL-03 | Decode behavior | Full input, short input, trailing data, padding | Matches normative serialization rules |
+| DSDL-03 | Decode behavior | Full input, short input, trailing data, padding | Matches normative serialization rules: implicit zero extension for short payloads; validate the complete transfer CRC before discarding excessive trailing payload data |
 | DSDL-04 | Range validation | Out-of-range values and invalid lengths | Defined deterministic rejection |
 | DSDL-05 | Fixed arrays | Empty where legal, normal and maximum lengths | Correct size and element order |
 | DSDL-06 | Variable arrays | Zero, typical, maximum, over-maximum | Correct prefix, bounds, and rejection |
 | DSDL-07 | Composite/union | Nested types and union alternatives when implemented | Independent vectors and boundary tests |
 | CAN-01 | CAN ID | Message/service fields, source/destination, priority | Exact 29-bit representation |
-| CAN-02 | Reserved fields | Valid and invalid reserved-bit patterns | Normative accept/discard behavior |
+| CAN-02 | Reserved fields | Exercise each reserved CAN-ID bit independently | Reject non-zero fields that the specification requires to be zero; ignore receive-side values for fields specified as transmit-one/receive-ignore |
 | CAN-03 | Tail byte | SOT/EOT/toggle/TID combinations | Exact decoding and sequence validation |
 | CAN-04 | Single-frame | Empty/minimum/maximum legal payload | Correct frame and recovered transfer |
 | CAN-05 | Multi-frame | Two-frame and long transfers | Correct reassembly and CRC |
 | CAN-06 | Transfer-ID | Increment, modulo-32 wrap, timeout/restart | State follows specification |
 | CAN-07 | Reassembly | Missing, duplicate, reordered, wrong-toggle frames | Correct accept/drop/reset behavior |
-| CAN-08 | CRC | Valid vector and corrupted transfer | Valid accepted; corrupt rejected |
+| CAN-08 | CRC | Valid vector and corrupted transfer; padding included; byte order | Multi-frame CRC-16/CCITT-FALSE covers payload plus trailing zero padding and is appended big-endian; single-frame transfer has no transfer CRC |
 | CAN-09 | MTU/padding | Classic CAN and CAN FD where supported | Correct limits and final-frame DLC/padding |
 | API-01 | Message API | Publish/subscribe, multiple subjects | Correct broadcast delivery and isolation |
 | API-02 | Service API | Request/response, timeout, invalid peer | Correct unicast service behavior |
@@ -218,7 +218,7 @@ Evaluate Embedded Linux first. MicroEJ and JamaicaVM remain separate candidates;
 | EMB-01 | Embedded Linux | Named ARM target, JDK, SocketCAN/driver | Repeatable operation and configuration |
 | EMB-02 | MCU Java | Named runtime, board, native bridge | Successful integration and measured resources |
 
-Rows involving not-yet-implemented DSDL features are future test obligations, not evidence of current support.
+Rows involving not-yet-implemented DSDL features are future test obligations, not evidence of current support. For short DSDL payloads, the v1.0 implicit zero-extension rule means a receiver must not reject solely because fewer bytes than the nominal type extent arrived. For excessive trailing payload, validate the transfer CRC over the full received transfer first, then discard data beyond the expected type extent as required by the applicable DSDL/transport rules.
 
 ## 7. Test oracle and independence policy
 
@@ -293,7 +293,8 @@ Report serializer-only, protocol-engine, and full end-to-end comparisons separat
 
 ### Gate A — DSDL generator foundation
 
-- Current F1/F2 tests pass.
+- F1/F2 generator source, fixtures, tests, dependency pins, and expected vectors are present in the reviewed repository revision (or are reproducibly fetched as an explicit pinned artifact).
+- A clean-checkout run reproduces the F1/F2 results; a prior local Codex report alone is not the acceptance evidence.
 - Independent vectors match.
 - Deterministic generation passes.
 - Supported type scope and limitations are explicit.
