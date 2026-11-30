@@ -15,7 +15,8 @@ This repository is in the research and technical-design stage. It does not yet c
 - Replaceable CAN driver boundary, with native platform adapters permitted for hardware access.
 - Desktop simulation through the same driver contract.
 - Cyphal v1.0 as a controlled initial compatibility baseline; v1.1 tracked separately as an evolving forward-compatibility direction.
-- PyDSDL and Nunavut being evaluated for build-time DSDL parsing and Java code generation.
+- PyDSDL as the DSDL parser and semantic-analysis frontend.
+- Evaluate Nunavut's public programmatic generation hooks; if that integration is not clean and maintainable, use a Cyphal-J-owned Jinja2 generator over the PyDSDL AST.
 
 ## Research status
 
@@ -24,7 +25,9 @@ See [Phase 2 — Technical Design](research/phase-2/README.md) for step-by-step 
 Key records:
 - [Step 2.4 — Implementation Strategy](research/phase-2/step-2.4-implementation-strategy.md)
 - [Step 2.5 — DSDL Design and Java Code-Generation Feasibility](research/phase-2/step-2.5-dsdl-design.md)
+- [Step 2.6 — DSDL Java Generator Proof of Concept](research/phase-2/step-2.6-dsdl-java-generator-poc.md)
 - [ADR-008 — Java Protocol Engine with Replaceable Native CAN Driver](design/decisions/ADR-008-java-protocol-engine-native-can-driver.md)
+- [Issue #2 — Executable Step 2.6 PoC](https://github.com/uvv-01/cyphal-j/issues/2)
 
 ## Research integrity
 
