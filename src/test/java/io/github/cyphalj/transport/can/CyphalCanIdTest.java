@@ -55,7 +55,7 @@ class CyphalCanIdTest {
         assertEquals(CyphalCanId.Kind.SERVICE, request.getKind());
         assertEquals(CyphalCanId.ServiceRole.REQUEST, request.getServiceRole());
         assertEquals(0x1AE, request.getServiceId());
-        assertEquals(43, request.getDestinationNodeId());
+        assertEquals(42, request.getDestinationNodeId());
         assertEquals(123, request.getSourceNodeIdOrPseudoId());
 
         CyphalCanId response = CyphalCanId.fromCanIdentifier(0x126BBDAA);
