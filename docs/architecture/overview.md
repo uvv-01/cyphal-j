@@ -4,7 +4,7 @@
 
 Cyphal-J is an independently authored Java implementation and evaluation project. The initial implementation target is Cyphal/CAN with a controlled v1.0 compatibility baseline. Cyphal v1.1 is tracked separately as forward-compatibility research.
 
-The project is not yet a complete protocol implementation. This document records the intended boundaries, not a claim that every component already exists.
+The project is not yet a complete protocol implementation. This document records the current architecture and distinguishes implemented frame I/O from protocol functionality that remains future work.
 
 ## Logical architecture
 
@@ -25,8 +25,8 @@ Transfer engine
     |
 Cyphal/CAN transport mapping
     |
-Transport-neutral CAN frame driver contract
-    |-- deterministic in-memory driver
+Transport-neutral CAN frame driver contract (implemented)
+    |-- deterministic in-memory driver (implemented)
     |-- platform-specific CAN adapter (future)
             |
          native / OS interface (where required)
@@ -41,9 +41,10 @@ Transport-neutral CAN frame driver contract
 - **Message/service layer:** publish/subscribe and request/response abstractions.
 - **Protocol processing:** Cyphal semantics and version-specific rules.
 - **Transfer engine:** framing, transfer state, reassembly and validation.
-- **CAN transport:** CAN identifier and Cyphal/CAN transfer mapping.
-- **Driver contract:** frame-level send/receive, capabilities and error reporting. It must not implement Cyphal protocol semantics.
-- **Platform adapter:** native or OS-specific CAN frame I/O, timestamps, filters and hardware errors. It remains optional and outside the portable core.
+- **CAN transport:** Cyphal CAN identifier and transfer mapping; not yet implemented.
+- **Driver contract:** frame-level send/receive, capabilities and error reporting; implemented in Step 3.2.
+- **In-memory driver:** deterministic synchronous frame fan-out and bounded receive queues; implemented for software tests only.
+- **Platform adapter:** native or OS-specific CAN frame I/O, timestamps, filters and hardware errors; future work.
 
 The portable Java protocol engine owns protocol semantics. Native code, if needed, owns only platform-specific frame I/O and related hardware integration.
 
@@ -61,7 +62,7 @@ The existing F1/F2 DSDL PoC is a bounded experiment, not the production generato
 
 ## Execution and resource design
 
-The initial desktop/in-memory path should be deterministic and easy to test. Threading, scheduling, queue bounds, memory budgets and embedded runtime integration remain explicit design/measurement tasks. Do not assume that a JVM implementation is real-time deterministic merely because it is Java.
+The in-memory path uses bounded queues and serialized bus operations to make software tests repeatable. This is not a model of CAN arbitration or hardware timing. Threading, scheduling, memory budgets and embedded runtime integration remain explicit design/measurement tasks. Do not assume that a JVM implementation is real-time deterministic merely because it is Java.
 
 ## Compatibility and platform status
 
@@ -77,5 +78,4 @@ See:
 - ADR-008 — Java protocol engine with replaceable native CAN driver.
 - ADR-009 — Java compatibility baseline.
 - ADR-010 — single-module Maven repository structure.
-
-Changes to these boundaries should be discussed and recorded in an ADR when they materially affect portability, protocol ownership, public APIs, or runtime integration.
+- ADR-012 — transport-neutral CAN frame driver contract.

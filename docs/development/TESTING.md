@@ -7,6 +7,7 @@ Tests should be layered and should make the source of expected behavior explicit
 ### Unit tests
 
 Use for pure logic with deterministic inputs and outputs:
+- CAN frame validation and driver send/receive behavior;
 - CAN identifier encoding/decoding;
 - CRC and transfer-ID arithmetic;
 - frame/tail-byte validation;
@@ -16,6 +17,7 @@ Use for pure logic with deterministic inputs and outputs:
 ### Component tests
 
 Use for interactions between related components:
+- in-memory CAN driver and bounded receive queue;
 - transfer engine and driver abstraction;
 - multi-frame transfer assembly and reassembly;
 - bounded queue behavior and backpressure;
@@ -96,4 +98,4 @@ Avoid adding empty directories until the first relevant test or fixture exists.
 
 ## Current coverage boundary
 
-At the current foundation stage, the configured JUnit dependency and Java 8 class-file guard validate the build setup. They do not test Cyphal behavior. Protocol-specific suites are added alongside the corresponding implementation steps, not fabricated before production code exists.
+Step 3.2 adds executable frame-model and in-memory driver tests, alongside the Java 8 class-file compatibility guard. These tests validate frame structure, immutable payload handling, driver lifecycle, delivery, loopback, capability rejection and bounded receive queues. They do not validate Cyphal CAN identifiers, transfer framing, CRC, Transfer-ID handling, message/service behavior, physical CAN interoperability or embedded runtime support. Protocol-specific suites are added alongside their corresponding implementation steps.
