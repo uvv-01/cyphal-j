@@ -16,6 +16,9 @@ This file records the third-party components identified in the Cyphal-J build an
 
 Maven plugins have their own transitive dependencies. Their licenses govern the plugins and their distributions; they are not automatically runtime dependencies of the Cyphal-J artifact. Recheck plugin dependency metadata before redistributing build-tool bundles.
 
+| Apache Maven Wrapper scripts and bootstrap JAR | 3.3.4 | Build-time bootstrap | Apache-2.0 | Upstream Apache scripts; wrapper JAR downloaded on first use and checksum-verified |
+| Apache Maven distribution | 3.9.16 | Build-time tool | Apache-2.0 | Downloaded by wrapper; not part of the Cyphal-J runtime artifact |
+
 ## DSDL proof-of-concept toolchain
 
 | Component | Version | Scope | License | Distribution note |
