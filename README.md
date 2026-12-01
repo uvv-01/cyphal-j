@@ -6,38 +6,16 @@ An independently authored Java implementation and evaluation project for the Cyp
 
 Investigate whether a modular Java protocol implementation can provide interoperable Cyphal communication in Embedded Java environments while meeting practical memory, execution, and hardware-integration requirements.
 
-This repository is in the transition from technical design to controlled implementation. It does not yet claim a complete implementation, protocol conformance, hardware interoperability, deterministic timing, or production readiness.
+This repository is in controlled implementation. It does not yet claim a complete implementation, protocol conformance, hardware interoperability, deterministic timing, or production readiness.
 
-## Current technical direction
+## Current implementation
 
-- Independently authored Java protocol engine.
-- Initial transport: Cyphal/CAN, with a controlled Cyphal v1.0 compatibility baseline.
-- Cyphal v1.1 tracked separately as a forward-compatibility research direction.
-- Replaceable CAN driver boundary; native code may provide platform-specific frame I/O, not protocol processing.
-- Deterministic desktop/in-memory driver for repeatable tests.
-- PyDSDL as DSDL parser/model frontend; Java code generation limited to verified feature scope.
-- Embedded Linux is the first runtime evaluation candidate; no board or runtime has yet been selected.
+- Phase 3.1 project foundation and Step 3.2 CAN frame driver abstraction are complete.
+- Step 3.3 implements Cyphal/CAN v1.0 29-bit message and service CAN identifier mapping.
+- The identifier component handles specified reserved-bit transmit/receive rules and preserves anonymous message pseudo-IDs.
+- Transfer-ID, tail byte, CRC, segmentation/reassembly, node behavior, independent interoperability and physical CAN adapters are not yet implemented.
 
-## Research status
-
-[Phase 2 — Technical Design](research/phase-2/README.md) is complete as a design phase, with a **CONDITIONAL GO** decision for Phase 3.
-
-Key records:
-- [Step 2.4 — Implementation Strategy](research/phase-2/step-2.4-implementation-strategy.md)
-- [Step 2.5 — DSDL Design and Java Code-Generation Feasibility](research/phase-2/step-2.5-dsdl-design.md)
-- [Step 2.6 — DSDL Java Generator Proof of Concept](research/phase-2/step-2.6-dsdl-java-generator-poc.md)
-- [Step 2.6 — PoC Results](research/phase-2/step-2.6-poc-results.md)
-- [Step 2.6 — Reviewed PoC Reconciliation](research/phase-2/step-2.6-reconciliation-and-review.md)
-- [Step 2.7 — Testing and Benchmarking Strategy](research/phase-2/step-2.7-testing-and-benchmarking-plan.md)
-- [Step 2.8 — Phase 2 Final Technical Decision](research/phase-2/step-2.8-phase-2-final-technical-decision.md)
-- [ADR-008 — Java Protocol Engine with Replaceable Native CAN Driver](design/decisions/ADR-008-java-protocol-engine-native-can-driver.md)
-- [Issue #2 — Executable Step 2.6 PoC](https://github.com/uvv-01/cyphal-j/issues/2)
-
-## Implementation foundation status
-
-Phase 3.1 (project foundation) is complete and integrated into `main` through PR #12. It establishes Java 8 as the portable-core source/API and bytecode baseline, a single-module Maven project, checksum-pinned Maven Wrapper 3.3.4/Maven 3.9.16, JUnit build checks, Apache-2.0 licensing for original project material, development documentation, and cross-platform CI. The five-job hosted matrix passed on Linux/JDK 17, Linux/JDK 21, Windows Maven Wrapper, and DSDL generator/test jobs on both Linux and Windows. This verifies the foundation and bounded DSDL PoC, not Cyphal protocol behavior, actual Java 8 runtime execution, or Embedded Java support. Step 3.2 is complete and integrated through [PR #15](https://github.com/uvv-01/cyphal-j/pull/15); all five CI jobs passed. It implements the transport-neutral CAN frame driver contract and deterministic in-memory bus/driver. See the [CAN driver contract](docs/development/CAN-DRIVER.md), [Step 3.2 implementation report](research/phase-3/step-3.2-can-driver-abstraction.md), and [CI run](https://github.com/uvv-01/cyphal-j/actions/runs/46720640834). The next implementation milestone is Step 3.3: Cyphal/CAN v1.0 identifier encoding and decoding.
-
-The reviewed Step 2.6 F1/F2 source package remains under `tools/dsdl-java-poc/`. Its recorded tests establish only the bounded PoC scope, not complete DSDL support, Cyphal conformance, CAN interoperability, or Embedded Java compatibility. See the [Step 2.6 results](research/phase-2/step-2.6-poc-results.md), [Step 3.1.6 report](research/phase-3/step-3.1.6-testing-and-ci-foundation.md), [Step 3.1.9 wrapper/reproducibility report](research/phase-3/step-3.1.9-maven-wrapper-and-cross-platform-reproducibility.md), [Step 3.1.10 final foundation audit](research/phase-3/step-3.1.10-final-foundation-audit.md), [building guide](docs/development/BUILDING.md), [testing guide](docs/development/TESTING.md), [contribution guidelines](CONTRIBUTING.md), and [architecture overview](docs/architecture/overview.md).
+See the [Cyphal/CAN identifier guide](docs/development/CYPHAL-CAN-IDENTIFIERS.md), [Step 3.3 report](research/phase-3/step-3.3-can-identifier-encoder-decoder.md), and [ADR-013](design/decisions/ADR-013-cyphal-can-identifier-mapping.md).
 
 ## Research integrity
 
@@ -47,7 +25,6 @@ Design approvals are not implementation evidence. Claims of protocol correctness
 
 Yuvraj Singh
 
-
 ## License
 
-Original Cyphal-J project materials are licensed under the Apache License 2.0. See [LICENSE](LICENSE) and [Third-Party Notices](THIRD_PARTY_NOTICES.md). Third-party specifications, data-type definitions, dependencies, and trademarks remain subject to their own terms; the project license does not relicense them.
+Original Cyphal-J project materials are licensed under the Apache License 2.0. See LICENSE and THIRD_PARTY_NOTICES.md. Third-party specifications, data-type definitions, dependencies, and trademarks remain subject to their own terms.
