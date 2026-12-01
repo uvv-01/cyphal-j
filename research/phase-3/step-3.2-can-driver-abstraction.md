@@ -1,8 +1,9 @@
 # Step 3.2 — CAN Frame Driver Abstraction and In-Memory Driver
 
 **Project:** Cyphal-J  
-**Status:** Implementation submitted for review; CI and merge gate pending  
-**Scope:** Transport-neutral CAN frame I/O contract and deterministic in-memory implementation  
+**Status:** Complete, CI-verified and integrated into `main` through PR #15  
+**Scope:** Transport-neutral CAN frame I/O contract and deterministic in-memory implementation
+**Verdict:** GO  
 **Protocol scope:** No Cyphal protocol semantics implemented in this step
 
 ## 1. Objective
@@ -54,13 +55,15 @@ JUnit tests cover:
 
 ## 6. Verification and acceptance
 
+GitHub Actions run [46720640834](https://github.com/uvv-01/cyphal-j/actions/runs/46720640834) passed all five jobs on the exact PR head. Maven clean verify compiled production and test sources with `--release 8` and passed 12 tests (7 driver tests, 4 frame tests and the existing Java compatibility test), with zero failures, errors or skips. The JDK 17 and JDK 21 jobs passed; the Windows Maven Wrapper job passed; and the DSDL reproducibility/test jobs passed on both Ubuntu and Windows. PR #15 was merged into `main` as commit `df52bea26cf40031bb5d749b6aa0fc6f568511ee`.
+
 The PR CI workflow is the execution evidence. Required checks:
 1. Maven clean verify on JDK 17 and 21.
 2. Java 8 class-file compatibility guard.
 3. Existing DSDL reproducibility and tests on Linux and Windows.
 4. Review of the final diff and test results.
 
-This step is accepted only if all required CI jobs pass and the implementation is integrated into main. The current source submission does not by itself establish that CI has passed.
+All required CI jobs passed and the implementation is integrated into `main`. This verifies the Java frame model and in-memory driver only; it is not a physical CAN, Cyphal protocol, Embedded Java or real-time result.
 
 ## 7. Next step
 
