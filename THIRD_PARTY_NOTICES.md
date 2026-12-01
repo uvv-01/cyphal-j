@@ -14,10 +14,10 @@ This file records the third-party components identified in the Cyphal-J build an
 | Apache Maven JAR Plugin | 3.5.1 | Build plugin | Apache-2.0 | Build-time only |
 | Apache Maven Enforcer Plugin | 3.6.3 | Build plugin | Apache-2.0 | Build-time only |
 
-Maven plugins have their own transitive dependencies. Their licenses govern the plugins and their distributions; they are not automatically runtime dependencies of the Cyphal-J artifact. Recheck plugin dependency metadata before redistributing build-tool bundles.
-
 | Apache Maven Wrapper scripts and bootstrap JAR | 3.3.4 | Build-time bootstrap | Apache-2.0 | Upstream Apache scripts; wrapper JAR downloaded on first use and checksum-verified |
 | Apache Maven distribution | 3.9.16 | Build-time tool | Apache-2.0 | Downloaded by wrapper; not part of the Cyphal-J runtime artifact |
+
+Maven plugins and the wrapper have their own transitive dependencies. Their licenses govern the tools and their distributions; they are not automatically runtime dependencies of the Cyphal-J artifact. Recheck plugin and wrapper dependency metadata before redistributing build-tool bundles.
 
 ## DSDL proof-of-concept toolchain
 
