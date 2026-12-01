@@ -41,8 +41,9 @@ Transport-neutral CAN frame driver contract (implemented)
 - **Message/service layer:** publish/subscribe and request/response abstractions.
 - **Protocol processing:** Cyphal semantics and version-specific rules.
 - **Transfer engine:** framing, transfer state, reassembly and validation.
-- **CAN transport:** Cyphal CAN identifier and transfer mapping; not yet implemented.
+- **CAN transport:** Cyphal/CAN v1.0 29-bit message/service identifier mapping is implemented in Step 3.3; transfer framing and transport engine remain future work.
 - **Driver contract:** frame-level send/receive, capabilities and error reporting; implemented in Step 3.2.
+- **Identifier mapping:** message/service CAN ID encoding/decoding, including reserved-bit semantics; implemented in Step 3.3.
 - **In-memory driver:** deterministic synchronous frame fan-out and bounded receive queues; implemented for software tests only.
 - **Platform adapter:** native or OS-specific CAN frame I/O, timestamps, filters and hardware errors; future work.
 

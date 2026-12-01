@@ -33,6 +33,10 @@ The interface deliberately does not prescribe callback threads, blocking receive
 
 A physical adapter may later require richer error/backpressure reporting (for example, transmit queue full, bus-off or I/O failure). Add those outcomes only when a concrete adapter and error mapping justify them.
 
+## Cyphal/CAN identifier mapping
+
+`CyphalCanId` is a separate protocol-mapping value type layered above `CanFrame`. It encodes and decodes the Cyphal/CAN v1.0 29-bit extended identifier; the driver itself remains unaware of protocol fields. See [Cyphal/CAN Identifier Encoding](CYPHAL-CAN-IDENTIFIERS.md).
+
 ## In-memory simulator
 
 Create an `InMemoryCanBus`, then create drivers with declared capabilities, bounded receive queue capacity and an explicit loopback setting. Open each endpoint before sending.
