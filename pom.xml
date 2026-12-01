@@ -12,6 +12,13 @@
     <name>Cyphal-J</name>
     <description>Java implementation and evaluation of the Cyphal protocol for Embedded Java environments.</description>
     <url>https://github.com/uvv-01/cyphal-j</url>
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
