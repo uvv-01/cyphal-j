@@ -103,10 +103,10 @@ These are Phase 3.2 onward and later evaluation work, not blockers to closing th
 
 Phase 3.1 may be declared complete only when:
 1. All five jobs in GitHub Actions run 46717073453 pass.
-2. PR #12's full diff is reviewed and merged into main.
-3. The main branch is confirmed to contain the Java baseline, Maven structure, tests/CI, documentation, Apache-2.0 license, wrapper and line-ending rules.
-4. No generated build outputs, wrapper binary or unrelated changes are committed.
+2. PR #12 was reviewed and merged into main as merge commit `7fb38c8c424e1630a54bb4a397ebf64042573555`.
+3. The main branch was inspected and confirmed to contain the Java baseline, Maven structure, tests/CI, documentation, Apache-2.0 license, wrapper and line-ending rules.
+4. No generated build outputs, wrapper binary or unrelated changes were included in the foundation PR.
 
 ## Verdict
 
-**GO — all Phase 3.1 foundation work is implemented and all five hosted CI jobs pass.** The only remaining action is merging the reviewed consolidated PR #12 into main and verifying the resulting main branch. No protocol implementation or embedded conformance claim is made.
+**GO — Phase 3.1 is complete.** All five hosted CI jobs passed on PR #12, the PR was merged into main, and the resulting main tree was checked for the Maven project, license, wrapper, CI workflow and final audit record. No production protocol implementation or embedded conformance claim is made.
