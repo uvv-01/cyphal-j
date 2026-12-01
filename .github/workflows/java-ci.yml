@@ -73,3 +73,16 @@ jobs:
       - name: Run DSDL PoC tests
         working-directory: tools/dsdl-java-poc
         run: python -m unittest discover -s tests -p "test_*.py" -v
+  maven-wrapper-windows:
+    name: Maven Wrapper (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify through Windows Maven Wrapper
+        run: .\\mvnw.cmd --batch-mode --no-transfer-progress clean verify
