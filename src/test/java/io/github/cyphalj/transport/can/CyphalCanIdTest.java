@@ -17,7 +17,7 @@ class CyphalCanIdTest {
 
     @Test void encodesAnonymousMessageAndPreservesPseudoId() {
         CyphalCanId id = CyphalCanId.message(0, 0x123, 0x45, true);
-        assertEquals(0x00612345, id.toCanIdentifier());
+        assertEquals(0x01612345, id.toCanIdentifier());
         CyphalCanId decoded = CyphalCanId.fromCanIdentifier(id.toCanIdentifier());
         assertTrue(decoded.isAnonymous());
         assertEquals(0x45, decoded.getSourceNodeIdOrPseudoId());
@@ -26,7 +26,7 @@ class CyphalCanIdTest {
     @Test void encodesServiceRequestAndResponseVectors() {
         CyphalCanId request = CyphalCanId.service(2, 0x155, 42, 10,
                 CyphalCanId.ServiceRole.REQUEST);
-        assertEquals(0x0A55450A, request.toCanIdentifier());
+        assertEquals(0x0B55550A, request.toCanIdentifier());
         assertEquals(request, CyphalCanId.fromCanIdentifier(request.toCanIdentifier()));
         assertEquals(42, CyphalCanId.fromCanIdentifier(request.toCanIdentifier()).getDestinationNodeId());
 
@@ -42,10 +42,8 @@ class CyphalCanIdTest {
         assertEquals(1, (id >>> 22) & 1);
         assertEquals(1, (id >>> 21) & 1);
         assertEquals(message, CyphalCanId.fromCanIdentifier(id & ~((1 << 22) | (1 << 21))));
-        assertThrows(IllegalArgumentException.class,
-                () -> CyphalCanId.fromCanIdentifier(id | (1 << 23)));
-        assertThrows(IllegalArgumentException.class,
-                () -> CyphalCanId.fromCanIdentifier(id | (1 << 7)));
+        assertThrows(IllegalArgumentException.class, () -> CyphalCanId.fromCanIdentifier(id | (1 << 23)));
+        assertThrows(IllegalArgumentException.class, () -> CyphalCanId.fromCanIdentifier(id | (1 << 7)));
 
         CyphalCanId service = CyphalCanId.service(1, 1, 2, 3, CyphalCanId.ServiceRole.REQUEST);
         assertThrows(IllegalArgumentException.class,
