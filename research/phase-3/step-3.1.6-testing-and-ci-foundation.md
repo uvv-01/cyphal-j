@@ -1,8 +1,8 @@
 # Step 3.1.6 — Automated Testing and CI Foundation
 
 **Project:** Cyphal-J  
-**Status:** Build configuration and CI files committed to the Step 3.1.6 branch; hosted execution pending  
-**Verdict:** CONDITIONAL GO
+**Status:** Merged; GitHub Actions passed on JDK 17 and JDK 21  
+**Verdict:** GO
 
 ## Objective
 
@@ -66,7 +66,7 @@ Updated the root README to distinguish the completed design decisions from the n
 - Checked JUnit 5.14.3 documentation, which states Java 8 or newer is required at runtime.
 - Reviewed the generated POM, CI workflow, compatibility test and ignore rules after writing them to the repository.
 - No local Maven executable is available in the assistant execution environment; therefore `mvn clean verify` was not run locally.
-- The GitHub Actions workflow has not yet produced a verified passing run at the time this report was written. Do not claim the build or tests pass until both JDK matrix jobs finish successfully.
+- GitHub Actions run 46699859788 completed successfully. Both matrix jobs (JDK 17 and JDK 21) completed their `mvn --batch-mode --no-transfer-progress clean verify` step with success. The failure-report upload steps were correctly skipped. This is hosted CI evidence for the current build/test foundation.
 
 ## Important limitations
 
@@ -102,6 +102,6 @@ After CI passes on both JDK versions, Step 3.1.7 can establish development/contr
 
 ## Verdict
 
-**CONDITIONAL GO — foundation files are in place, but execution evidence is pending.**
+**GO — Step 3.1.6 implementation and CI gate verified.**
 
-The build/test/CI configuration is prepared and committed on a task branch. The step is not fully verified until GitHub Actions passes on both JDK 17 and JDK 21 and any issues are resolved.
+The Maven/test/CI configuration is merged, and the first hosted verification passed on both JDK 17 and JDK 21. This does not prove Java 8 runtime execution, Embedded Java compatibility, or Cyphal protocol behavior.
