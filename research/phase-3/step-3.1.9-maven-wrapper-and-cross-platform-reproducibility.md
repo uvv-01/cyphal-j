@@ -1,8 +1,8 @@
 # Step 3.1.9 — Maven Wrapper and Cross-Platform Build Reproducibility
 
 **Project:** Cyphal-J  
-**Status:** Implemented on the Step 3.1.9 task branch; hosted CI verification pending  
-**Verdict:** CONDITIONAL GO pending clean Linux/Windows CI
+**Status:** Implemented, CI-verified and integrated into main by PR #12  
+**Verdict:** GO
 
 ## Objective
 
