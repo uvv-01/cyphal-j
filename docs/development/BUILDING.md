@@ -12,11 +12,11 @@ This guide describes the current build foundation. It will evolve as production 
 | Apache Maven distribution | 3.9.16 | Build and dependency management |
 | Git | Current supported version | Checkout and branch workflow |
 
-The Maven Enforcer Plugin rejects Maven versions below 3.9.6 and build JDKs below 17. The wrapper pins Maven 3.9.16 and verifies its SHA-256 before use. The Maven Compiler Plugin uses `release=8`; therefore, do not confuse the build JDK with the Java compatibility target.
+The Maven Enforcer Plugin rejects Maven versions below 3.9.6 and build JDKs below 17. The wrapper pins Maven 3.9.16 and verifies the Maven distribution and wrapper JAR checksums before use. The Maven Compiler Plugin uses `release=8`; do not confuse the build JDK with the Java compatibility target.
 
 ## Verify the toolchain
 
-Run:
+On Unix-like shells:
 
 ```sh
 java -version
@@ -25,36 +25,35 @@ javac -version
 git --version
 ```
 
-The Java command should report JDK 17 or 21; `./mvnw --version` should report Maven 3.9.16.
+On Windows PowerShell, use `.\mvnw.cmd --version`.
+
+The Java command should report JDK 17 or 21; the wrapper should report Maven 3.9.16.
 
 ## Clone and build
+
+On Unix-like shells:
 
 ```sh
 git clone https://github.com/uvv-01/cyphal-j.git
 cd cyphal-j
-./mvnw.cmd --batch-mode --no-transfer-progress clean verify
+./mvnw --batch-mode --no-transfer-progress clean verify
+```
+
+On Windows PowerShell:
+
+```powershell
+git clone https://github.com/uvv-01/cyphal-j.git
+Set-Location cyphal-j
+.\mvnw.cmd --batch-mode --no-transfer-progress clean verify
 ```
 
 If working from a feature branch, check out that branch after cloning.
 
-## Windows PowerShell
-
-Use the Windows command launcher (`.\\mvnw.cmd`) in PowerShell:
-
-```powershell
-java -version
-javac -version
-./mvnw.cmd --version
-git clone https://github.com/uvv-01/cyphal-j.git
-Set-Location cyphal-j
-./mvnw --batch-mode --no-transfer-progress clean verify
-```
-
 ## Useful Maven commands
 
-Use `./mvnw` on Unix-like shells and `./mvnw.cmd` in Windows PowerShell. The commands below show the Unix-like form; replace the launcher accordingly on Windows.
+Use `./mvnw` on Unix-like shells and `.\mvnw.cmd` in Windows PowerShell.
 
-| Command | Purpose |
+| Unix-like command | Purpose |
 |---|---|
 | `./mvnw clean` | Remove generated build output |
 | `./mvnw test` | Compile and run tests |
@@ -84,9 +83,9 @@ This check demonstrates the configured class-file target for the test class. The
 
 ## CI
 
-GitHub Actions runs `./mvnw --batch-mode --no-transfer-progress clean verify` on JDK 17 and JDK 21 for pull requests. Both matrix jobs must pass before a change is considered CI-verified.
+GitHub Actions runs the Maven Wrapper build on JDK 17 and JDK 21 on Ubuntu, and separately exercises the Windows wrapper. It also runs the DSDL PoC generator and byte-for-byte generated-source check on Ubuntu and Windows with Python 3.11. All jobs must pass before a change is considered fully CI-verified.
 
-Do not describe a local build as successful unless you ran it. If local Maven is unavailable, rely on the actual hosted CI result and state that local verification was not performed.
+Do not describe a local build as successful unless you ran it. If local Maven is unavailable, use the repository wrapper; if network access is unavailable on first use, the pinned Maven distribution and wrapper JAR cannot be downloaded.
 
 ## Current limitations
 
