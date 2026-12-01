@@ -36,7 +36,7 @@ jobs:
       - name: Show toolchain
         run: |
           java -version
-          mvn --version
+          ./mvnw --version
 
       - name: Verify build and tests
         run: ./mvnw --batch-mode --no-transfer-progress clean verify
@@ -85,4 +85,4 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Verify through Windows Maven Wrapper
-        run: .\\mvnw.cmd --batch-mode --no-transfer-progress clean verify
+        run: .\mvnw.cmd --batch-mode --no-transfer-progress clean verify
