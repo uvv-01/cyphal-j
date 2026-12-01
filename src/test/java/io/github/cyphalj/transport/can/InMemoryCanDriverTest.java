@@ -38,7 +38,7 @@ class InMemoryCanDriverTest {
         withoutLoopback.send(frame(1, (byte) 1));
         withLoopback.send(frame(2, (byte) 2));
 
-        assertFalse(withoutLoopback.poll().isPresent());
+        assertEquals(frame(2, (byte) 2), withoutLoopback.poll().get());
         assertEquals(frame(1, (byte) 1), withLoopback.poll().get());
         assertEquals(frame(2, (byte) 2), withLoopback.poll().get());
     }
@@ -52,7 +52,7 @@ class InMemoryCanDriverTest {
         driver.open();
         assertEquals(CanSendResult.UNSUPPORTED_FRAME, driver.send(frame(1, (byte) 1)));
         assertEquals(CanSendResult.UNSUPPORTED_FRAME,
-                driver.send(new CanFrame(1, true, CanFrame.Format.FD, new byte[12], -1)));
+                driver.send(new CanFrame(1, false, CanFrame.Format.FD, new byte[12], -1)));
     }
 
     @Test
