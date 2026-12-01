@@ -1,0 +1,49 @@
+# Cyphal/CAN v1.0 Identifier Encoding
+
+## Normative basis
+
+Cyphal Specification v1.0 (2025-05-16), section 4.2.1, tables 4.2 and 4.3, and section 4.2.1.1. The normative document is available at https://specification.opencyphal.org/Cyphal_Specification.pdf.
+
+Cyphal/CAN uses an extended 29-bit CAN identifier. This component maps identifier fields only; it does not implement transfer payload metadata such as Transfer-ID, tail byte, CRC, segmentation, or filtering.
+
+## Message identifier
+
+| Field | Bits | Rule |
+|---|---:|---|
+| Priority | 28..26 | 0..7 |
+| Service-not-message | 25 | 0 |
+| Anonymous | 24 | 0 or 1 |
+| Reserved | 23 | Transmit 0; reject nonzero on receive |
+| Reserved | 22..21 | Transmit 1; ignore on receive |
+| Subject-ID | 20..8 | 0..8191 |
+| Reserved | 7 | Transmit 0; reject nonzero on receive |
+| Source node-ID / anonymous pseudo-ID | 6..0 | 0..127 |
+
+For anonymous messages, the source field is a pseudo-ID, not an allocated node-ID. This component preserves the value but does not calculate it.
+
+## Service identifier
+
+| Field | Bits | Rule |
+|---|---:|---|
+| Priority | 28..26 | 0..7 |
+| Service-not-message | 25 | 1 |
+| Request-not-response | 24 | 1=request, 0=response |
+| Reserved | 23 | Transmit 0; reject nonzero on receive |
+| Service-ID | 22..14 | 0..511 |
+| Destination node-ID | 13..7 | 0..127 |
+| Source node-ID | 6..0 | 0..127 |
+
+## API and receive behavior
+
+CyphalCanId.message(...) and CyphalCanId.service(...) create immutable identifier values. toCanIdentifier() returns the 29-bit integer. fromCanIdentifier(...) decodes it. fromFrame(...) additionally requires an extended CAN frame.
+
+The decoder deliberately ignores message bits 22 and 21, even when they are zero: the specification says transmitters set them to one but receivers ignore them. It rejects nonzero message bits 23 and 7, and service bit 23.
+
+## Verification vectors
+
+- Message: priority 4, subject 0x1234, source 42 -> 0x1072342A.
+- Anonymous message: priority 0, subject 0x0123, pseudo-ID 0x45 -> 0x00612345.
+- Service request: priority 2, service 0x155, destination 42, source 10 -> 0x0A55450A.
+- Service response: priority 7, service 511, destination 127, source 127 -> 0x1E7FFFFF.
+
+These vectors check field placement; independent interoperability remains a later acceptance requirement.
