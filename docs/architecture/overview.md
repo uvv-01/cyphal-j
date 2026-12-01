@@ -79,3 +79,5 @@ See:
 - ADR-009 — Java compatibility baseline.
 - ADR-010 — single-module Maven repository structure.
 - ADR-012 — transport-neutral CAN frame driver contract.
+
+Changes to these boundaries should be discussed and recorded in an ADR when they materially affect portability, protocol ownership, public APIs, or runtime integration.

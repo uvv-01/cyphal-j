@@ -1,6 +1,6 @@
 # ADR-012: Transport-Neutral CAN Frame Driver Contract
 
-- **Status:** Proposed for review with Step 3.2
+- **Status:** Accepted — implemented in Step 3.2 and merged through PR #15
 - **Date:** 2 December 2026
 - **Decision owner:** Project author
 - **Related:** ADR-008, Step 3.2
