@@ -19,7 +19,7 @@ public final class CanFrame {
      * @param identifier 11-bit standard or 29-bit extended identifier
      * @param extendedIdentifier true for a 29-bit identifier
      * @param format Classic CAN or CAN FD
-     * @param data frame payload (0..8 bytes for Classic, 0..64 for FD)
+     * @param data frame payload (0..8 bytes for Classic; legal CAN FD lengths for FD)
      * @param timestampNanos timestamp supplied by the adapter, or -1 if unavailable
      */
     public CanFrame(int identifier, boolean extendedIdentifier, Format format,
