@@ -1,0 +1,88 @@
+name: Java CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: java-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify (JDK ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['17', '21']
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Show toolchain
+        run: |
+          java -version
+          ./mvnw --version
+
+      - name: Verify build and tests
+        run: ./mvnw --batch-mode --no-transfer-progress clean verify
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports-jdk-${{ matrix.java }}
+          path: target/surefire-reports/
+          if-no-files-found: ignore
+  dsdl-generator:
+    name: DSDL generator reproducibility (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned DSDL PoC dependencies
+        working-directory: tools/dsdl-java-poc
+        run: python -m pip install -r requirements.lock
+      - name: Verify generator output is reproducible
+        working-directory: tools/dsdl-java-poc
+        run: |
+          python generate.py
+          git diff --exit-code -- generated/java
+      - name: Run DSDL PoC tests
+        working-directory: tools/dsdl-java-poc
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+  maven-wrapper-windows:
+    name: Maven Wrapper (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify through Windows Maven Wrapper
+        run: .\mvnw.cmd --batch-mode --no-transfer-progress clean verify
