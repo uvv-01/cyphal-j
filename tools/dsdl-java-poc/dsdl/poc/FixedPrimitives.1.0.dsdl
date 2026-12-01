@@ -1,0 +1,5 @@
+# Project-owned Cyphal-J generator fixture; author: Yuvraj Singh.
+@sealed
+uint8 unsigned_value
+int16 signed_value
+uint32 wide_value
