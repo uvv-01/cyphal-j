@@ -1,0 +1,18 @@
+# Normalize text files and make generated Java deterministic across platforms.
+* text=auto
+
+# Java source and generated DSDL Java must be LF on every platform.
+*.java text eol=lf
+
+# DSDL generator inputs, templates and Python sources must remain byte-stable.
+*.py text eol=lf
+*.dsdl text eol=lf
+*.j2 text eol=lf
+
+# Wrapper and automation scripts have platform-specific line endings.
+*.sh text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.properties text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
