@@ -4,6 +4,10 @@ Thank you for considering a contribution to Cyphal-J.
 
 Cyphal-J is an independently authored Java implementation and evaluation project. It is currently in its implementation-foundation stage. The protocol engine, transport handling and embedded adapters are not yet complete.
 
+## License and contributions
+
+Original project-owned material is licensed under Apache License 2.0; see [LICENSE](LICENSE). By intentionally submitting a contribution for inclusion, you agree that the contribution is offered under Apache-2.0 as described in Section 5, unless a separate written agreement applies. Only submit material you have the right to contribute. Do not submit copied third-party code or generated material without recording its provenance and license. Third-party specifications, DSDL definitions, dependencies and trademarks are not relicensed by this project license. This guidance is not a substitute for legal advice.
+
 ## Before starting
 
 1. Read the project [README](README.md) for scope and current limitations.
