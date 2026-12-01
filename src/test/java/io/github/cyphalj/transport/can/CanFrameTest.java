@@ -31,6 +31,9 @@ class CanFrameTest {
                 () -> new CanFrame(1, true, CanFrame.Format.CLASSIC, new byte[9], -1));
         assertThrows(IllegalArgumentException.class,
                 () -> new CanFrame(1, true, CanFrame.Format.FD, new byte[65], -1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new CanFrame(1, true, CanFrame.Format.FD, new byte[9], -1));
+        assertDoesNotThrow(() -> new CanFrame(1, true, CanFrame.Format.FD, new byte[12], -1));
     }
 
     @Test
