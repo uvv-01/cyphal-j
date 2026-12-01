@@ -23,7 +23,7 @@ For substantial changes, open or discuss an issue first so the intended behavior
 Required:
 - JDK 17 or JDK 21 for building and running the current test suite.
 - Java 8 source/API compatibility for portable production code.
-- Use the repository's Maven Wrapper (`./mvnw` or `mvnw.cmd`), which pins Maven 3.9.16 and verifies the downloaded distribution.
+- Use the repository's Maven Wrapper (`./mvnw` on Unix-like systems or `.\\mvnw.cmd` in Windows PowerShell), which pins Maven 3.9.16 and verifies the downloaded Maven distribution and wrapper JAR.
 - Git.
 
 The build runs on a newer JDK but compiles with Maven `release=8`. A successful build on JDK 17 or 21 does not prove execution on a Java 8 runtime or on an Embedded Java VM.
@@ -69,7 +69,7 @@ Run before opening a pull request:
 ./mvnw --batch-mode --no-transfer-progress clean verify
 ```
 
-The GitHub Actions workflow currently verifies JDK 17 and 21. If a test cannot be run locally, state that clearly in the pull request and do not report it as passing.
+The GitHub Actions workflow verifies the Maven build on JDK 17 and 21, exercises the Windows Maven Wrapper, and checks DSDL generator reproducibility and PoC tests on both Ubuntu and Windows. If a test cannot be run locally, state that clearly in the pull request and do not report it as passing.
 
 ## Documentation
 
@@ -107,7 +107,7 @@ At this stage:
 - no production Cyphal protocol implementation is complete;
 - no final hardware board or Embedded Java runtime is selected;
 - no full DSDL generator is available;
-- no license has been selected;
+- original project-owned material is licensed under Apache-2.0; third-party material remains separately licensed;
 - no release or publication is authorized by these contribution instructions.
 
 These limitations should be reflected accurately in issues, pull requests and documentation.
