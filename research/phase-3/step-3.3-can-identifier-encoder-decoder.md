@@ -36,5 +36,7 @@ Anonymous pseudo-ID generation, anonymous transfer restrictions, node-ID allocat
 - [x] Anonymous source pseudo-ID preserved.
 - [x] Field validation and extended-frame requirement implemented.
 - [x] Unit tests added.
-- [ ] Hosted CI must pass on supported JDK/OS matrix.
-- [ ] Independent diff review and merge to main.
+- [x] Hosted CI passed: run 46724183590, all five jobs successful (Linux JDK 17, Linux JDK 21, Windows Maven Wrapper, Linux DSDL reproducibility/tests, Windows DSDL reproducibility/tests).
+- [x] PR #17 reviewed and merged into main on 2026-12-01; merge commit `8f3f2af39405cc38aec6c5e1c7e848a0b2850877`.
+
+The tests establish the identifier field mapping and decode of normative examples. They do not establish full CAN transfer conformance or independent physical interoperability.
