@@ -10,8 +10,8 @@ Phase 2 converts the Cyphal-J research direction into an evidence-based implemen
 | 2.2 | Architecture design | Adopted working baseline | Layered modular architecture |
 | 2.3 | Embedded Java platform investigation | Research completed; platform not selected | GO for staged evaluation |
 | 2.4 | Implementation strategy | Approved working direction | Independent Java protocol engine + replaceable native/platform CAN driver |
-| 2.5 | DSDL design and Java code-generation feasibility | Conditional GO | Existing parser/model tooling; custom Java generation only for proven features |
-| 2.6 | DSDL-to-Java generator proof of concept | Conditional GO for F1/F2; repository reconciliation pending | Local results reported; clean-checkout reproduction still required |
+| 2.5 | DSDL design and Java code-generation feasibility | Conditional GO | PyDSDL public AST + project-owned Java generation; scope validated only for F1/F2 |
+| 2.6 | DSDL-to-Java generator proof of concept | Conditional GO for F1/F2; reviewed source reconciliation pending | Reviewed archive inspected; Java verification reproduced; clean Python checkout run still required |
 | 2.7 | Testing and benchmarking plan | Approved and merged | Verification methodology adopted; implementation tests remain future work |
 | 2.8 | Phase 2 final technical decision | Complete — CONDITIONAL GO | Final design baseline and Phase 3 gates recorded |
 
@@ -20,6 +20,7 @@ Phase 2 converts the Cyphal-J research direction into an evidence-based implemen
 - [Step 2.4 — Implementation Strategy Evaluation](./step-2.4-implementation-strategy.md)
 - [Step 2.5 — DSDL Design and Java Code-Generation Feasibility](./step-2.5-dsdl-design.md)
 - [Step 2.6 — DSDL Java Generator Proof of Concept](./step-2.6-dsdl-java-generator-poc.md)
+- [Step 2.6 — Reviewed PoC Reconciliation](./step-2.6-reconciliation-and-review.md)
 - [Step 2.7 — Testing and Benchmarking Strategy](./step-2.7-testing-and-benchmarking-plan.md)
 - [Step 2.8 — Phase 2 Final Technical Decision](./step-2.8-phase-2-final-technical-decision.md)
 - [ADR-008 — Java Protocol Engine with Replaceable Native CAN Driver](../../design/decisions/ADR-008-java-protocol-engine-native-can-driver.md)
@@ -33,7 +34,7 @@ Phase 2 converts the Cyphal-J research direction into an evidence-based implemen
 - Layered modular monolith; no premature multi-module split.
 - Replaceable CAN frame driver; protocol semantics remain in Java.
 - Deterministic in-memory driver before physical hardware integration.
-- PyDSDL as the parser and semantic-model frontend; Java generator scope limited to demonstrated features.
+- PyDSDL as the parser and semantic-model frontend; Java generation is project-owned and feature-scoped.
 - Embedded Linux is the first runtime evaluation candidate, not a selected/validated platform. MicroEJ and JamaicaVM remain candidates.
 - Build tool, Java baseline, public API, board, and CAN controller remain open decisions until evidence supports selection.
 
@@ -41,11 +42,13 @@ Phase 2 converts the Cyphal-J research direction into an evidence-based implemen
 
 **Phase 2 is complete as a technical-design phase. Phase 3 is CONDITIONAL GO.**
 
-The first Phase 3 gate is to reconcile the Step 2.6 PoC source, fixtures, tests, dependency pins, and results into the repository and reproduce F1/F2 from a clean checkout. The Codex execution report supplied by the project owner is recorded as reported local evidence, not as a verified repository result.
+The Step 2.6 F1/F2 source package has been reviewed. The reviewed Java sources compile with `javac --release 17` and the Java verification harness passes in the review environment. The supplied Windows run record reports four Python unittests passing, deterministic generation, and a successful Nunavut probe. A fresh Python/PyDSDL rerun from a clean checkout remains required because the review environment cannot reach the package index.
+
+Before Phase 3 project foundation is finalized, import the reviewed source package into `tools/dsdl-java-poc/`, preserve the reviewed 17-file contents, and reproduce the Python generator/tests from a clean checkout. Do not call the dependency pins a hash-locked supply-chain lock.
 
 After that gate, Phase 3 proceeds through build/CI foundation, driver and clock contracts, normative CAN codec primitives, CRC and transfer-ID state, transfer engine, message/service APIs, expanded DSDL coverage, virtual-CAN interoperability, and finally a named embedded target.
 
-See the Step 2.8 decision for acceptance gates, explicit non-goals, and claim restrictions.
+See the Step 2.8 decision and Step 2.6 reconciliation record for acceptance gates, explicit non-goals, and claim restrictions.
 
 ## Research integrity
 
