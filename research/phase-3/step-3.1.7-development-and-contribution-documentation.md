@@ -92,7 +92,7 @@ Updated `research/phase-3/step-3.1.6-testing-and-ci-foundation.md` to record the
 
 - Does not add protocol source code or public Java API.
 - Does not add a license or claim a selected license.
-- Does not add Maven Wrapper, formatting/static-analysis tools or release publishing.
+- At the time Step 3.1.7 was completed, Maven Wrapper had not yet been added. It is introduced in Step 3.1.9. Formatting/static-analysis tools and release publishing remain out of scope.
 - Does not verify the build on an actual Java 8 runtime.
 - Does not establish MicroEJ or JamaicaVM compatibility.
 - Does not establish Cyphal conformance, CAN interoperability or hardware support.
