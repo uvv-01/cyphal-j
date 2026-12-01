@@ -50,6 +50,6 @@ The first four are hand-calculated field-layout checks. The following identifier
 - 0x107D552A — Heartbeat from node 42, nominal priority.
 - 0x11133775 — anonymous String message, subject 0x1337, pseudo-ID 0x75.
 - 0x136B957B — service request from node 123 to node 42.
-- 0x126BBDAA — corresponding service response from node 43 to node 123.
+- 0x126BBDAA — corresponding service response from node 42 to node 123.
 
 Independent implementation interoperability remains required before claiming full transport conformance.
