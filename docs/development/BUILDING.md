@@ -32,25 +32,27 @@ The Java command should report JDK 17 or 21; `./mvnw --version` should report Ma
 ```sh
 git clone https://github.com/uvv-01/cyphal-j.git
 cd cyphal-j
-./mvnw --batch-mode --no-transfer-progress clean verify
+./mvnw.cmd --batch-mode --no-transfer-progress clean verify
 ```
 
 If working from a feature branch, check out that branch after cloning.
 
 ## Windows PowerShell
 
-The same Maven commands work in PowerShell:
+Use the Windows command launcher (`.\\mvnw.cmd`) in PowerShell:
 
 ```powershell
 java -version
 javac -version
-mvn --version
+./mvnw.cmd --version
 git clone https://github.com/uvv-01/cyphal-j.git
 Set-Location cyphal-j
 ./mvnw --batch-mode --no-transfer-progress clean verify
 ```
 
 ## Useful Maven commands
+
+Use `./mvnw` on Unix-like shells and `./mvnw.cmd` in Windows PowerShell. The commands below show the Unix-like form; replace the launcher accordingly on Windows.
 
 | Command | Purpose |
 |---|---|
