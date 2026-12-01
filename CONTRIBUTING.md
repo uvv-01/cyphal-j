@@ -23,7 +23,7 @@ For substantial changes, open or discuss an issue first so the intended behavior
 Required:
 - JDK 17 or JDK 21 for building and running the current test suite.
 - Java 8 source/API compatibility for portable production code.
-- Use the repository's Maven Wrapper (`./mvnw` on Unix-like systems or `.\\mvnw.cmd` in Windows PowerShell), which pins Maven 3.9.16 and verifies the downloaded Maven distribution and wrapper JAR.
+- Use the repository's Maven Wrapper (`./mvnw` on Unix-like systems or `.\mvnw.cmd` in Windows PowerShell), which pins Maven 3.9.16 and verifies the downloaded Maven distribution and wrapper JAR.
 - Git.
 
 The build runs on a newer JDK but compiles with Maven `release=8`. A successful build on JDK 17 or 21 does not prove execution on a Java 8 runtime or on an Embedded Java VM.
