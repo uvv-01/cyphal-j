@@ -3,7 +3,7 @@
 **Project author:** Yuvraj Singh  
 **Review date:** 1 December 2026  
 **Scope:** F1/F2 integer-only DSDL-to-Java generator proof of concept  
-**Status:** Source reviewed; Java-side checks reproduced here; Python/PyDSDL clean-environment rerun blocked by unavailable package network.
+**Status:** Reviewed source package integrated; fresh Python/PyDSDL and Java-side verification completed.
 
 ## 1. Executive verdict
 
@@ -48,19 +48,11 @@ The prototype supports only fixed-width signed and unsigned integer fields up to
 
 ## 4. Verification evidence and limits
 
-### Evidence contained in the supplied run record
+### Clean local integration run
 
-The supplied Windows run report records:
-- Python 3.11.4, Nunavut 3.1.1, PyDSDL 1.25.0, Jinja2 3.1.6, MarkupSafe 3.0.4, JDK 26.0.2.
-- Successful dependency installation from the pinned requirements.
-- Deterministic generation of two Java files.
-- Four Python unittest tests passing.
-- Generated Java compiled with `javac --release 17`.
-- Java harness output: `Java PoC verification passed.`
-- Nunavut public-API probe generated two temporary probe files.
-- `pip check` passed.
+The reviewed archive contained 18 files: 16 PoC files and two reports. They were extracted at their intended paths. The results report now records the local validation; trailing spaces in the independent review and one extra blank line at the end of the Python test file were normalized for `git diff --check`. No generated Java or executable test logic was rewritten. The PoC virtual environment is excluded by `tools/dsdl-java-poc/.gitignore`.
 
-These are attributed to the supplied run report until a clean checkout rerun is completed in the project repository.
+The fresh environment used Windows 10.0.26300.9974, Python 3.11.4, pip 23.1.2, and Java/Javac 26.0.2 targeting Java release 17. Installed package versions were Jinja2 3.1.6, MarkupSafe 3.0.4, Nunavut 3.1.1, and PyDSDL 1.25.0. The generator emitted both expected Java files and their SHA-256 hashes were unchanged across regeneration. All four Python unittests passed. The Nunavut public-API probe generated two temporary files. `pip check` reported no broken requirements. `javac --release 17` exited 0, and `poc.PocVerification` printed `Java PoC verification passed.` Full commands and outputs are in the [Step 2.6 results report](./step-2.6-poc-results.md).
 
 ### Checks independently reproduced in this review session
 
@@ -69,9 +61,9 @@ These are attributed to the supplied run report until a clean checkout rerun is 
 - Ran `poc.PocVerification`; actual output: `Java PoC verification passed.`
 - Python syntax compilation passed for `generate.py`, `nunavut_public_api_probe.py`, and `test_poc.py`.
 
-### Blocked check
+### Earlier environment limitation
 
-A fresh isolated Python dependency installation was attempted in this environment. It failed because package-index DNS/network access is unavailable. PyDSDL and Nunavut are not installed here, so the Python generator/unittest suite and Nunavut probe could not be rerun. No substitute versions were used.
+The first sandboxed install attempt failed because package-index DNS access was unavailable. Retrying the same command with network access installed the exact pinned versions; no substitutions were made. The Python generator/tests and Nunavut probe then completed successfully.
 
 The supplied `requirements.lock` pins package versions but is not a hash-locked, fully reproducible supply-chain lock. Treat it as a version-pinned dependency list.
 
@@ -87,7 +79,7 @@ The supplied `requirements.lock` pins package versions but is not a hash-locked,
 
 ## 6. Repository reconciliation action
 
-The reviewed source package is the authoritative corrected F1/F2 PoC input. It must be unpacked into `tools/dsdl-java-poc/` in the repository, preserving its 17 reviewed files, then verified from a clean checkout with the pinned toolchain. Do not hand-recreate generated Java or silently alter the reviewed source while importing it.
+The reviewed source package has been imported into `tools/dsdl-java-poc/`, preserving all 16 PoC files; the two accompanying reports bring the archive total to 18 files. Do not hand-recreate generated Java or silently alter reviewed source.
 
 The archive and this review record should be committed under Yuvraj Singh's existing Git identity only. Inspect all diffs and commit metadata. Do not add AI, bot, collaborator, or co-author attribution. Do not force-push or rewrite history.
 
@@ -95,6 +87,6 @@ The archive and this review record should be committed under Yuvraj Singh's exis
 
 **CONDITIONAL GO for the reviewed F1/F2 DSDL-to-Java feasibility PoC.**
 
-The Java-side verification is reproduced. The Python/PyDSDL generation and test run remains pending a clean network-enabled checkout. Once that is completed and the reviewed files are committed, Step 2.6 can be marked reconciled for its narrow F1/F2 scope. Step 3.1 can then begin.
+The fresh Python/PyDSDL generation and test run and Java verification are complete. Step 2.6 source integration is reconciled for the narrow F1/F2 scope. Step 3.1 has not started.
 
 This is not a GO for full DSDL support or for Cyphal protocol implementation correctness.

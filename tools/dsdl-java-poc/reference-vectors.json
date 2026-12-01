@@ -1,0 +1,19 @@
+{
+  "FixedPrimitives": {
+    "values": {
+      "unsigned_value": 5,
+      "signed_value": -1234,
+      "wide_value": 305419896
+    },
+    "hex": "052efb78563412"
+  },
+  "NonAligned": {
+    "values": {
+      "mode": 5,
+      "delta": -3,
+      "sample": 2748,
+      "signed_sample": -12345
+    },
+    "hex": "edbc7afc0c"
+  }
+}

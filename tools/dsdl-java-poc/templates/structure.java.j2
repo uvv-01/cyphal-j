@@ -1,0 +1,50 @@
+// Generated from {{ source_path }} by the Cyphal-J DSDL Java PoC.
+// Project author: Yuvraj Singh. Do not edit this generated file.
+package {{ package_name }};
+
+import java.util.Arrays;
+import java.util.Objects;
+
+public final class {{ type_name }} {
+    public static final int SERIALIZED_SIZE = {{ serialized_size }};
+{% for field in fields %}
+    public final long {{ field.name }};
+{% endfor %}
+
+    public {{ type_name }}({% for field in fields %}long {{ field.name }}{% if not loop.last %}, {% endif %}{% endfor %}) {
+{% for field in fields %}
+        if ({{ field.name }} < {{ field.minimum }}L || {{ field.name }} > {{ field.maximum }}L) {
+            throw new IllegalArgumentException("{{ field.name }} is outside [{{ field.minimum }}, {{ field.maximum }}]");
+        }
+        this.{{ field.name }} = {{ field.name }};
+{% endfor %}
+    }
+
+    public byte[] serialize() {
+        return serialize(new byte[SERIALIZED_SIZE]);
+    }
+
+    public byte[] serialize(byte[] destination) {
+        Objects.requireNonNull(destination, "destination");
+        if (destination.length < SERIALIZED_SIZE) {
+            throw new IllegalArgumentException("destination requires at least " + SERIALIZED_SIZE + " bytes");
+        }
+        Arrays.fill(destination, 0, SERIALIZED_SIZE, (byte) 0);
+        int bitOffset = 0;
+{% for field in fields %}
+        BitCodec.write(destination, bitOffset, {{ field.bit_length }}, this.{{ field.name }});
+        bitOffset += {{ field.bit_length }};
+{% endfor %}
+        return destination;
+    }
+
+    public static {{ type_name }} deserialize(byte[] source) {
+        Objects.requireNonNull(source, "source");
+        int bitOffset = 0;
+{% for field in fields %}
+        long {{ field.name }} = BitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }});
+        bitOffset += {{ field.bit_length }};
+{% endfor %}
+        return new {{ type_name }}({% for field in fields %}{{ field.name }}{% if not loop.last %}, {% endif %}{% endfor %});
+    }
+}

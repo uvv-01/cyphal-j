@@ -1,0 +1,6 @@
+# Project-owned Cyphal-J generator fixture; author: Yuvraj Singh.
+@sealed
+uint3 mode
+int5 delta
+uint12 sample
+int16 signed_sample

@@ -11,7 +11,7 @@ Phase 2 converts the Cyphal-J research direction into an evidence-based implemen
 | 2.3 | Embedded Java platform investigation | Research completed; platform not selected | GO for staged evaluation |
 | 2.4 | Implementation strategy | Approved working direction | Independent Java protocol engine + replaceable native/platform CAN driver |
 | 2.5 | DSDL design and Java code-generation feasibility | Conditional GO | PyDSDL public AST + project-owned Java generation; scope validated only for F1/F2 |
-| 2.6 | DSDL-to-Java generator proof of concept | Conditional GO for F1/F2; reviewed source reconciliation pending | Reviewed archive inspected; Java verification reproduced; clean Python checkout run still required |
+| 2.6 | DSDL-to-Java generator proof of concept | Conditional GO for F1/F2; reviewed package integrated and verified | Four Python tests, generator reproducibility, Nunavut probe, pip check, Java 17 compile, and Java harness passed |
 | 2.7 | Testing and benchmarking plan | Approved and merged | Verification methodology adopted; implementation tests remain future work |
 | 2.8 | Phase 2 final technical decision | Complete — CONDITIONAL GO | Final design baseline and Phase 3 gates recorded |
 
@@ -20,6 +20,7 @@ Phase 2 converts the Cyphal-J research direction into an evidence-based implemen
 - [Step 2.4 — Implementation Strategy Evaluation](./step-2.4-implementation-strategy.md)
 - [Step 2.5 — DSDL Design and Java Code-Generation Feasibility](./step-2.5-dsdl-design.md)
 - [Step 2.6 — DSDL Java Generator Proof of Concept](./step-2.6-dsdl-java-generator-poc.md)
+- [Step 2.6 — PoC Results](./step-2.6-poc-results.md)
 - [Step 2.6 — Reviewed PoC Reconciliation](./step-2.6-reconciliation-and-review.md)
 - [Step 2.7 — Testing and Benchmarking Strategy](./step-2.7-testing-and-benchmarking-plan.md)
 - [Step 2.8 — Phase 2 Final Technical Decision](./step-2.8-phase-2-final-technical-decision.md)
@@ -42,9 +43,9 @@ Phase 2 converts the Cyphal-J research direction into an evidence-based implemen
 
 **Phase 2 is complete as a technical-design phase. Phase 3 is CONDITIONAL GO.**
 
-The Step 2.6 F1/F2 source package has been reviewed. The reviewed Java sources compile with `javac --release 17` and the Java verification harness passes in the review environment. The supplied Windows run record reports four Python unittests passing, deterministic generation, and a successful Nunavut probe. A fresh Python/PyDSDL rerun from a clean checkout remains required because the review environment cannot reach the package index.
+The reviewed Step 2.6 F1/F2 source package is integrated and has been revalidated in a fresh local Python environment. The generator reproduced the checked-in Java sources; all four Python unittests passed; the Nunavut public-API probe and `pip check` succeeded; and generated Java compiled with `javac --release 17` and passed the Java harness. The initial sandbox DNS failure was resolved by retrying the exact pinned dependencies with network access. See the [Step 2.6 results report](./step-2.6-poc-results.md) and [independent review](./step-2.6-independent-review.md).
 
-Before Phase 3 project foundation is finalized, import the reviewed source package into `tools/dsdl-java-poc/`, preserve the reviewed 17-file contents, and reproduce the Python generator/tests from a clean checkout. Do not call the dependency pins a hash-locked supply-chain lock.
+The Step 2.6 verdict is **CONDITIONAL GO** for F1/F2 only. The dependency file is version-pinned, not hash-locked. Full DSDL support, Cyphal conformance, CAN interoperability, and Embedded Java compatibility remain unestablished. Step 3.1 has not started.
 
 After that gate, Phase 3 proceeds through build/CI foundation, driver and clock contracts, normative CAN codec primitives, CRC and transfer-ID state, transfer engine, message/service APIs, expanded DSDL coverage, virtual-CAN interoperability, and finally a named embedded target.
 
