@@ -26,6 +26,7 @@ Key records:
 - [Step 2.4 — Implementation Strategy](research/phase-2/step-2.4-implementation-strategy.md)
 - [Step 2.5 — DSDL Design and Java Code-Generation Feasibility](research/phase-2/step-2.5-dsdl-design.md)
 - [Step 2.6 — DSDL Java Generator Proof of Concept](research/phase-2/step-2.6-dsdl-java-generator-poc.md)
+- [Step 2.6 — Reviewed PoC Reconciliation](research/phase-2/step-2.6-reconciliation-and-review.md)
 - [Step 2.7 — Testing and Benchmarking Strategy](research/phase-2/step-2.7-testing-and-benchmarking-plan.md)
 - [Step 2.8 — Phase 2 Final Technical Decision](research/phase-2/step-2.8-phase-2-final-technical-decision.md)
 - [ADR-008 — Java Protocol Engine with Replaceable Native CAN Driver](design/decisions/ADR-008-java-protocol-engine-native-can-driver.md)
@@ -33,7 +34,7 @@ Key records:
 
 ## Next implementation gate
 
-The first Phase 3 task is to reconcile and reproduce the Step 2.6 F1/F2 DSDL generator PoC from a clean checkout. Its reported local test results are not yet treated as reproducible repository evidence. See the Phase 2 index and Step 2.8 decision for the full gate sequence.
+The reviewed Step 2.6 F1/F2 PoC has passed Java-side verification in the review environment. A fresh Python/PyDSDL generator and unittest run from a clean checkout remains required because package-network access was unavailable in that environment. Step 3.1 must import the reviewed source package, reproduce generation/tests, and then establish the Java project foundation.
 
 ## Research integrity
 
