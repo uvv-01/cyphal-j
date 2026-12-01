@@ -31,7 +31,7 @@ The Java and Maven commands should report JDK 17 or 21 and Maven 3.9.6 or newer.
 ```sh
 git clone https://github.com/uvv-01/cyphal-j.git
 cd cyphal-j
-mvn --batch-mode --no-transfer-progress clean verify
+./mvnw --batch-mode --no-transfer-progress clean verify
 ```
 
 If working from a feature branch, check out that branch after cloning.
@@ -46,7 +46,7 @@ javac -version
 mvn --version
 git clone https://github.com/uvv-01/cyphal-j.git
 Set-Location cyphal-j
-mvn --batch-mode --no-transfer-progress clean verify
+./mvnw --batch-mode --no-transfer-progress clean verify
 ```
 
 ## Useful Maven commands
@@ -57,7 +57,7 @@ mvn --batch-mode --no-transfer-progress clean verify
 | `mvn test` | Compile and run tests |
 | `mvn package` | Create the JAR after compilation/tests |
 | `mvn verify` | Run the full configured verification lifecycle |
-| `mvn --batch-mode --no-transfer-progress clean verify` | CI-equivalent clean verification command |
+| `./mvnw --batch-mode --no-transfer-progress clean verify` | CI-equivalent clean verification command |
 
 Build output is written under `target/` and is ignored by Git.
 
@@ -81,7 +81,7 @@ This check demonstrates the configured class-file target for the test class. The
 
 ## CI
 
-GitHub Actions runs `mvn --batch-mode --no-transfer-progress clean verify` on JDK 17 and JDK 21 for pull requests. Both matrix jobs must pass before a change is considered CI-verified.
+GitHub Actions runs `./mvnw --batch-mode --no-transfer-progress clean verify` on JDK 17 and JDK 21 for pull requests. Both matrix jobs must pass before a change is considered CI-verified.
 
 Do not describe a local build as successful unless you ran it. If local Maven is unavailable, rely on the actual hosted CI result and state that local verification was not performed.
 
