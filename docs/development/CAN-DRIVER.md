@@ -9,7 +9,7 @@ The CAN driver is a frame-I/O boundary. It is deliberately unaware of Cyphal nod
 `CanFrame` stores:
 - identifier value and whether it is 11-bit standard or 29-bit extended;
 - Classic CAN or CAN FD frame format;
-- immutable payload (0–8 bytes for Classic, 0–64 bytes for FD);
+- immutable payload (0–8 bytes for Classic; for FD, 0–8, 12, 16, 20, 24, 32, 48 or 64 bytes);
 - optional adapter timestamp in nanoseconds (`-1` means unavailable).
 
 The frame model validates structural limits. A driver separately validates whether it supports the frame format and identifier type.
