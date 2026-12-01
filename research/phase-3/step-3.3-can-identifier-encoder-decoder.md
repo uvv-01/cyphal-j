@@ -23,7 +23,7 @@ Added CyphalCanId under io.github.cyphalj.transport.can:
 - 0x0B55550A — service request, priority 2, service 0x155, destination 42, source 10.
 - 0x1E7FFFFF — service response, priority 7, service 511, destination 127, source 127.
 
-The values are hand-calculated from the normative field positions and will be independently cross-checked before the interoperability milestone. Round-trip tests alone are not conformance evidence.
+The first four values are hand-calculated from the normative field positions. The tests also decode all four CAN identifiers shown in the normative section 4.2.3 examples (pages 61–62): 0x107D552A, 0x11133775, 0x136B957B, and 0x126BBDAA. These are independent reference fixtures for decoding; separate implementation interoperability is still required. Round-trip tests alone are not conformance evidence.
 
 ## Scope exclusions
 
