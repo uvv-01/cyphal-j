@@ -1,8 +1,8 @@
 # Step 3.1.7 — Development and Contribution Documentation
 
 **Project:** Cyphal-J  
-**Status:** Documentation created and reviewed on the Step 3.1.7 task branch  
-**Verdict:** GO for documentation scope
+**Status:** Documentation created, reviewed, and CI-verified on JDK 17 and JDK 21  
+**Verdict:** GO
 
 ## Objective
 
@@ -78,6 +78,8 @@ The root README now:
 Updated `research/phase-3/step-3.1.6-testing-and-ci-foundation.md` to record the successful CI run and GO verdict. This avoids leaving a stale claim that hosted verification is still pending.
 
 ## Review performed
+
+- Step 3.1.7 GitHub Actions run 46713083968 completed successfully on JDK 17 and JDK 21. Both ran the full Maven `clean verify` command. This verifies the docs-only change against the existing build; it does not add protocol tests.
 
 - Inspected the actual repository branch and prior merged PR states.
 - Checked the JDK 17 and JDK 21 CI job conclusions.
