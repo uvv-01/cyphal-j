@@ -13,7 +13,7 @@ Provide the lowest transport-facing boundary required by the Java protocol engin
 
 Package: `io.github.cyphalj.transport.can`
 
-- `CanFrame`: immutable frame with standard/extended identifier, Classic/FD format, payload and optional adapter timestamp. Validates 11-bit/29-bit identifier width, Classic payload maximum (8), FD maximum (64), and timestamp sentinel. Copies payload on construction and access.
+- `CanFrame`: immutable frame with standard/extended identifier, Classic/FD format, payload and optional adapter timestamp. Validates 11-bit/29-bit identifier width, Classic payload maximum (8), legal CAN FD payload lengths (0–8, 12, 16, 20, 24, 32, 48 or 64), and timestamp sentinel. Copies payload on construction and access.
 - `CanDriverCapabilities`: immutable declaration of extended-ID, Classic CAN and CAN FD support plus a maximum receive queue capacity.
 - `CanSendResult`: explicit non-blocking send outcomes: SENT, DRIVER_CLOSED and UNSUPPORTED_FRAME.
 - `CanDriver`: open/close lifecycle, status, send, non-blocking poll and capability query.
