@@ -2,7 +2,7 @@
 
 **Project:** Cyphal-J  
 **Status:** Merged; GitHub Actions passed on JDK 17 and JDK 21  
-**Verdict:** CONDITIONAL GO
+**Verdict:** GO
 
 ## Objective
 
