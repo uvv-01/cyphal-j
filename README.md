@@ -33,9 +33,11 @@ Key records:
 - [ADR-008 — Java Protocol Engine with Replaceable Native CAN Driver](design/decisions/ADR-008-java-protocol-engine-native-can-driver.md)
 - [Issue #2 — Executable Step 2.6 PoC](https://github.com/uvv-01/cyphal-j/issues/2)
 
-## Next implementation gate
+## Implementation foundation status
 
-The reviewed Step 2.6 F1/F2 source package is integrated under `tools/dsdl-java-poc/`. A fresh isolated run passed generator reproducibility, all four Python unittests, the Nunavut public-API probe, `pip check`, `javac --release 17`, and the Java verification harness. The initial package-index DNS failure was resolved by retrying the exact pinned install with network access. This is a **CONDITIONAL GO** for the bounded F1/F2 PoC only; it does not establish complete DSDL support, Cyphal conformance, CAN interoperability, or Embedded Java compatibility. Step 3.1 has not started. See the [Step 2.6 results](research/phase-2/step-2.6-poc-results.md).
+Phase 3 foundation work is underway. The approved decisions establish Java 8 as the portable-core compatibility baseline and a single-module Maven project structure. Step 3.1.6 adds the root Maven build, JUnit Jupiter test dependency, a class-file compatibility guard, and GitHub Actions verification on JDK 17 and 21. These files are awaiting PR review and CI execution; do not treat them as a passing build until the workflow reports success.
+
+The reviewed Step 2.6 F1/F2 source package remains under `tools/dsdl-java-poc/`. Its recorded tests establish only the bounded PoC scope, not complete DSDL support, Cyphal conformance, CAN interoperability, or Embedded Java compatibility. See the [Step 2.6 results](research/phase-2/step-2.6-poc-results.md) and [Step 3.1.6 report](research/phase-3/step-3.1.6-testing-and-ci-foundation.md).
 
 ## Research integrity
 
