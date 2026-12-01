@@ -34,6 +34,9 @@ public final class CanFrame {
         if (data.length > maxLength) {
             throw new IllegalArgumentException("payload exceeds " + maxLength + " bytes for " + format);
         }
+        if (format == Format.FD && !isValidFdLength(data.length)) {
+            throw new IllegalArgumentException("invalid CAN FD payload length: " + data.length);
+        }
         if (timestampNanos < -1) {
             throw new IllegalArgumentException("timestampNanos must be -1 (unavailable) or non-negative");
         }
@@ -42,6 +45,11 @@ public final class CanFrame {
         this.format = format;
         this.data = Arrays.copyOf(data, data.length);
         this.timestampNanos = timestampNanos;
+    }
+
+    private static boolean isValidFdLength(int length) {
+        return length <= 8 || length == 12 || length == 16 || length == 20
+                || length == 24 || length == 32 || length == 48 || length == 64;
     }
 
     public int getIdentifier() { return identifier; }
