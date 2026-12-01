@@ -46,3 +46,8 @@ Design approvals are not implementation evidence. Claims of protocol correctness
 ## Author
 
 Yuvraj Singh
+
+
+## License
+
+Original Cyphal-J project materials are licensed under the Apache License 2.0. See [LICENSE](LICENSE) and [Third-Party Notices](THIRD_PARTY_NOTICES.md). Third-party specifications, data-type definitions, dependencies, and trademarks remain subject to their own terms; the project license does not relicense them.
