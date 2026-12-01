@@ -31,5 +31,7 @@ CAN tail-byte encoding, single/multi-frame payload decomposition, padding select
 
 - [x] Normative algorithm and semantics researched.
 - [x] Implementation and unit tests added.
-- [ ] Hosted CI passes.
-- [ ] Diff review and merge into main.
+- [x] Hosted CI passed: run 46726567071; all five jobs successful (Linux JDK 17, Linux JDK 21, Windows Maven Wrapper, Linux DSDL reproducibility/tests, Windows DSDL reproducibility/tests).
+- [x] PR #18 reviewed and merged into main on 2026-12-02; merge commit `d84cafd1df02096694557c8ceec6baeb6ceac8b6`.
+
+The JDK 17/21 test jobs execute the Maven test suite. The CI evidence validates these utilities and existing project tests on the hosted toolchains; it does not establish physical CAN interoperability or complete Cyphal/CAN transfer conformance.
