@@ -7,7 +7,8 @@ Tests should be layered and should make the source of expected behavior explicit
 ### Unit tests
 
 Use for pure logic with deterministic inputs and outputs:
-- CAN frame validation and driver send/receive behavior;\n- CAN identifier encoding/decoding;
+- CAN frame validation and driver send/receive behavior;
+- CAN identifier encoding/decoding;
 - CRC and transfer-ID arithmetic;
 - frame/tail-byte validation;
 - serialization and deserialization;
@@ -16,7 +17,8 @@ Use for pure logic with deterministic inputs and outputs:
 ### Component tests
 
 Use for interactions between related components:
-- in-memory CAN driver and bounded receive queue;\n- transfer engine and driver abstraction;
+- in-memory CAN driver and bounded receive queue;
+- transfer engine and driver abstraction;
 - multi-frame transfer assembly and reassembly;
 - bounded queue behavior and backpressure;
 - message publisher/subscriber lifecycle.
