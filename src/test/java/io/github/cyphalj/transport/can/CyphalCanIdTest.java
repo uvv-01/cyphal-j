@@ -36,6 +36,35 @@ class CyphalCanIdTest {
         assertEquals(response, CyphalCanId.fromCanIdentifier(response.toCanIdentifier()));
     }
 
+    @Test void decodesNormativeSpecificationExamples() {
+        // Cyphal Specification v1.0, section 4.2.3, examples on pages 61-62.
+        CyphalCanId heartbeat = CyphalCanId.fromCanIdentifier(0x107D552A);
+        assertEquals(CyphalCanId.Kind.MESSAGE, heartbeat.getKind());
+        assertEquals(4, heartbeat.getPriority());
+        assertEquals(0x1D55, heartbeat.getSubjectId());
+        assertEquals(42, heartbeat.getSourceNodeIdOrPseudoId());
+        assertFalse(heartbeat.isAnonymous());
+
+        CyphalCanId anonymous = CyphalCanId.fromCanIdentifier(0x11133775);
+        assertEquals(CyphalCanId.Kind.MESSAGE, anonymous.getKind());
+        assertEquals(0x1337, anonymous.getSubjectId());
+        assertEquals(0x75, anonymous.getSourceNodeIdOrPseudoId());
+        assertTrue(anonymous.isAnonymous());
+
+        CyphalCanId request = CyphalCanId.fromCanIdentifier(0x136B957B);
+        assertEquals(CyphalCanId.Kind.SERVICE, request.getKind());
+        assertEquals(CyphalCanId.ServiceRole.REQUEST, request.getServiceRole());
+        assertEquals(0x1AE, request.getServiceId());
+        assertEquals(43, request.getDestinationNodeId());
+        assertEquals(123, request.getSourceNodeIdOrPseudoId());
+
+        CyphalCanId response = CyphalCanId.fromCanIdentifier(0x126BBDAA);
+        assertEquals(CyphalCanId.ServiceRole.RESPONSE, response.getServiceRole());
+        assertEquals(0x1AE, response.getServiceId());
+        assertEquals(123, response.getDestinationNodeId());
+        assertEquals(42, response.getSourceNodeIdOrPseudoId());
+    }
+
     @Test void appliesReservedBitTransmitAndReceiveRules() {
         CyphalCanId message = CyphalCanId.message(3, 12, 7);
         int id = message.toCanIdentifier();
