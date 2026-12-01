@@ -46,4 +46,10 @@ The decoder deliberately ignores message bits 22 and 21, even when they are zero
 - Service request: priority 2, service 0x155, destination 42, source 10 -> 0x0B55550A.
 - Service response: priority 7, service 511, destination 127, source 127 -> 0x1E7FFFFF.
 
-These vectors are field-layout checks. Independent implementation interoperability remains required before claiming full transport conformance.
+The first four are hand-calculated field-layout checks. The following identifiers are copied from the normative examples in section 4.2.3 (pages 61–62) and are used as independent decode fixtures:
+- 0x107D552A — Heartbeat from node 42, nominal priority.
+- 0x11133775 — anonymous String message, subject 0x1337, pseudo-ID 0x75.
+- 0x136B957B — service request from node 123 to node 43.
+- 0x126BBDAA — corresponding service response from node 43 to node 123.
+
+Independent implementation interoperability remains required before claiming full transport conformance.
