@@ -23,7 +23,7 @@ For substantial changes, open or discuss an issue first so the intended behavior
 Required:
 - JDK 17 or JDK 21 for building and running the current test suite.
 - Java 8 source/API compatibility for portable production code.
-- Apache Maven 3.9.6 or newer.
+- Use the repository's Maven Wrapper (`./mvnw` or `mvnw.cmd`), which pins Maven 3.9.16 and verifies the downloaded distribution.
 - Git.
 
 The build runs on a newer JDK but compiles with Maven `release=8`. A successful build on JDK 17 or 21 does not prove execution on a Java 8 runtime or on an Embedded Java VM.
@@ -66,7 +66,7 @@ Do not use self-generated round trips as the sole evidence of interoperability. 
 Run before opening a pull request:
 
 ```sh
-mvn --batch-mode --no-transfer-progress clean verify
+./mvnw --batch-mode --no-transfer-progress clean verify
 ```
 
 The GitHub Actions workflow currently verifies JDK 17 and 21. If a test cannot be run locally, state that clearly in the pull request and do not report it as passing.
