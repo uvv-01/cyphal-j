@@ -39,7 +39,7 @@ jobs:
           mvn --version
 
       - name: Verify build and tests
-        run: mvn --batch-mode --no-transfer-progress clean verify
+        run: ./mvnw --batch-mode --no-transfer-progress clean verify
 
       - name: Upload test reports on failure
         if: failure()
