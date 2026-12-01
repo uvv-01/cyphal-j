@@ -35,9 +35,9 @@ Key records:
 
 ## Implementation foundation status
 
-Phase 3 foundation work is underway. The approved decisions establish Java 8 as the portable-core compatibility baseline and a single-module Maven project structure. Step 3.1.6 adds the root Maven build, JUnit Jupiter test dependency, a class-file compatibility guard, and GitHub Actions verification on JDK 17 and 21. These files are awaiting PR review and CI execution; do not treat them as a passing build until the workflow reports success.
+Phase 3 foundation work is underway. The approved decisions establish Java 8 as the portable-core compatibility baseline and a single-module Maven project structure. Step 3.1.6 adds the root Maven build, JUnit Jupiter test dependency, a class-file compatibility guard, and GitHub Actions verification on JDK 17 and 21. The first hosted CI run passed on both JDK versions. This verifies the current Maven foundation and bytecode guard, not protocol behavior or execution on a Java 8/Embedded Java runtime.
 
-The reviewed Step 2.6 F1/F2 source package remains under `tools/dsdl-java-poc/`. Its recorded tests establish only the bounded PoC scope, not complete DSDL support, Cyphal conformance, CAN interoperability, or Embedded Java compatibility. See the [Step 2.6 results](research/phase-2/step-2.6-poc-results.md) and [Step 3.1.6 report](research/phase-3/step-3.1.6-testing-and-ci-foundation.md).
+The reviewed Step 2.6 F1/F2 source package remains under `tools/dsdl-java-poc/`. Its recorded tests establish only the bounded PoC scope, not complete DSDL support, Cyphal conformance, CAN interoperability, or Embedded Java compatibility. See the [Step 2.6 results](research/phase-2/step-2.6-poc-results.md), [Step 3.1.6 report](research/phase-3/step-3.1.6-testing-and-ci-foundation.md), [building guide](docs/development/BUILDING.md), [testing guide](docs/development/TESTING.md), [contribution guidelines](CONTRIBUTING.md), and [architecture overview](docs/architecture/overview.md).
 
 ## Research integrity
 
