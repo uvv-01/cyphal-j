@@ -2,7 +2,7 @@
 
 ## Normative basis
 
-Cyphal Specification v1.0 (2025-05-16), section 4.2.1, tables 4.2 and 4.3, and section 4.2.1.1. The normative document is available at https://specification.opencyphal.org/Cyphal_Specification.pdf.
+Cyphal Specification v1.0 (2025-05-16), section 4.2.1, tables 4.2 and 4.3, and section 4.2.1.2. Normative source: https://specification.opencyphal.org/Cyphal_Specification.pdf.
 
 Cyphal/CAN uses an extended 29-bit CAN identifier. This component maps identifier fields only; it does not implement transfer payload metadata such as Transfer-ID, tail byte, CRC, segmentation, or filtering.
 
@@ -13,13 +13,13 @@ Cyphal/CAN uses an extended 29-bit CAN identifier. This component maps identifie
 | Priority | 28..26 | 0..7 |
 | Service-not-message | 25 | 0 |
 | Anonymous | 24 | 0 or 1 |
-| Reserved | 23 | Transmit 0; reject nonzero on receive |
+| Reserved | 23 | Transmit 0; discard if nonzero on receive |
 | Reserved | 22..21 | Transmit 1; ignore on receive |
 | Subject-ID | 20..8 | 0..8191 |
-| Reserved | 7 | Transmit 0; reject nonzero on receive |
+| Reserved | 7 | Transmit 0; discard if nonzero on receive |
 | Source node-ID / anonymous pseudo-ID | 6..0 | 0..127 |
 
-For anonymous messages, the source field is a pseudo-ID, not an allocated node-ID. This component preserves the value but does not calculate it.
+For anonymous messages, the source field is initialized with a pseudorandom pseudo-ID. The specification recommends deriving it from transfer payload data (section 4.2.1.2). This component preserves the supplied value but does not calculate it.
 
 ## Service identifier
 
@@ -28,7 +28,7 @@ For anonymous messages, the source field is a pseudo-ID, not an allocated node-I
 | Priority | 28..26 | 0..7 |
 | Service-not-message | 25 | 1 |
 | Request-not-response | 24 | 1=request, 0=response |
-| Reserved | 23 | Transmit 0; reject nonzero on receive |
+| Reserved | 23 | Transmit 0; discard if nonzero on receive |
 | Service-ID | 22..14 | 0..511 |
 | Destination node-ID | 13..7 | 0..127 |
 | Source node-ID | 6..0 | 0..127 |
@@ -42,8 +42,8 @@ The decoder deliberately ignores message bits 22 and 21, even when they are zero
 ## Verification vectors
 
 - Message: priority 4, subject 0x1234, source 42 -> 0x1072342A.
-- Anonymous message: priority 0, subject 0x0123, pseudo-ID 0x45 -> 0x00612345.
-- Service request: priority 2, service 0x155, destination 42, source 10 -> 0x0A55450A.
+- Anonymous message: priority 0, subject 0x0123, pseudo-ID 0x45 -> 0x01612345.
+- Service request: priority 2, service 0x155, destination 42, source 10 -> 0x0B55550A.
 - Service response: priority 7, service 511, destination 127, source 127 -> 0x1E7FFFFF.
 
-These vectors check field placement; independent interoperability remains a later acceptance requirement.
+These vectors are field-layout checks. Independent implementation interoperability remains required before claiming full transport conformance.
