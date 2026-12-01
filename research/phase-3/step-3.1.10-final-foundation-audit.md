@@ -64,7 +64,7 @@ Current workflow contains five jobs:
 4. DSDL generator reproducibility and PoC tests on Ubuntu/Python 3.11.
 5. DSDL generator reproducibility and PoC tests on Windows/Python 3.11.
 
-At audit time, the Ubuntu JDK 17, Ubuntu JDK 21, Ubuntu DSDL and Windows DSDL jobs passed. The Windows Maven Wrapper job was still running. The overall workflow must complete successfully before the final GO verdict.
+GitHub Actions run 46717073453 completed successfully from a clean PR checkout. All five jobs passed: Ubuntu/JDK 17 Maven Wrapper, Ubuntu/JDK 21 Maven Wrapper, Windows/JDK 17 Maven Wrapper, Ubuntu DSDL generator/tests, and Windows DSDL generator/tests.
 
 ## 6. Documentation and governance
 
@@ -102,11 +102,11 @@ These are Phase 3.2 onward and later evaluation work, not blockers to closing th
 ## 9. Final acceptance gate
 
 Phase 3.1 may be declared complete only when:
-1. All five jobs in the current GitHub Actions run pass.
+1. All five jobs in GitHub Actions run 46717073453 pass.
 2. PR #12's full diff is reviewed and merged into main.
 3. The main branch is confirmed to contain the Java baseline, Maven structure, tests/CI, documentation, Apache-2.0 license, wrapper and line-ending rules.
 4. No generated build outputs, wrapper binary or unrelated changes are committed.
 
 ## Verdict
 
-**CONDITIONAL GO — Phase 3.1 foundation is implemented and the cross-platform DSDL reproducibility jobs have passed.** The remaining hard gate is successful Windows Maven Wrapper verification, completion of the full CI run, and integration of PR #12 into main. No protocol implementation or embedded conformance claim is made.
+**GO — all Phase 3.1 foundation work is implemented and all five hosted CI jobs pass.** The only remaining action is merging the reviewed consolidated PR #12 into main and verifying the resulting main branch. No protocol implementation or embedded conformance claim is made.
