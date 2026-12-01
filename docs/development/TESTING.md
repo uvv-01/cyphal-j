@@ -64,13 +64,13 @@ Do not infer real-time determinism or bounded memory from ordinary desktop tests
 Run the full configured suite:
 
 ```sh
-mvn --batch-mode --no-transfer-progress clean verify
+./mvnw --batch-mode --no-transfer-progress clean verify
 ```
 
 Run tests without cleaning:
 
 ```sh
-mvn test
+./mvnw test
 ```
 
 Test reports are written under `target/surefire-reports/`.
