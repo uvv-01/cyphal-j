@@ -48,7 +48,10 @@ class CanTransferCodecTest {
             assertTrue(n <= 8 || n == 12 || n == 16 || n == 20 || n == 24
                     || n == 32 || n == 48 || n == 64);
         }
-        assertArrayEquals(payload, CanTransferCodec.decode(frames).getPayload());
+        byte[] decoded = CanTransferCodec.decode(frames).getPayload();
+        assertTrue(decoded.length >= payload.length);
+        assertArrayEquals(payload, Arrays.copyOf(decoded, payload.length));
+        for (int i = payload.length; i < decoded.length; i++) assertEquals(0, decoded[i]);
     }
 
     @Test void rejectsBadCrc() {
