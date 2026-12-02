@@ -9,6 +9,7 @@ public final class PocVerification {
     public static void main(String[] args) {
         verifyFixedPrimitives();
         verifyNonAligned();
+        verifyFixedArrays();
         verifyImplicitZeroExtension();
         verifyFailures();
         System.out.println("Java PoC verification passed.");
@@ -44,6 +45,80 @@ public final class PocVerification {
         check(Arrays.equals(hex("8000000008"), new NonAligned(0, -16, 0, -32768).serialize()), "F2 minimum signed boundaries");
     }
 
+    private static void verifyFixedArrays() {
+        byte[] reference = hex("ad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b014");
+        long[] bits = new long[] {1, 0, 1, 1, 0};
+        long[] smallUnsigned = new long[] {5, 2, 7};
+        long[] smallSigned = new long[] {-3, 12, -16};
+        long[] crossingUnsigned = new long[] {2748, 291};
+        long[] signedWords = new long[] {-12345, 32767};
+        long[] wideUnsigned = new long[] {305419896L, 4294967295L};
+        long[] singleSigned32 = new long[] {-2147483648L};
+        FixedArrays value = new FixedArrays(
+                bits, smallUnsigned, smallSigned, crossingUnsigned,
+                signedWords, wideUnsigned, singleSigned32, 165);
+
+        // Mutating caller-owned input arrays must not affect already constructed value.
+        bits[0] = 0;
+        wideUnsigned[0] = 0;
+
+        byte[] encoded = value.serialize();
+        check(Arrays.equals(reference, encoded), "F3 representative vector matches PyDSDL");
+
+        FixedArrays decoded = FixedArrays.deserialize(reference);
+        check(Arrays.equals(new long[] {1, 0, 1, 1, 0}, decoded.bits()), "F3 uint1[5] elements");
+        check(Arrays.equals(new long[] {5, 2, 7}, decoded.small_unsigned()), "F3 uint3[3] elements");
+        check(Arrays.equals(new long[] {-3, 12, -16}, decoded.small_signed()), "F3 int5[3] elements");
+        check(Arrays.equals(new long[] {2748, 291}, decoded.crossing_unsigned()), "F3 uint12[2] elements");
+        check(Arrays.equals(new long[] {-12345, 32767}, decoded.signed_words()), "F3 int16[2] elements");
+        check(Arrays.equals(new long[] {305419896L, 4294967295L}, decoded.wide_unsigned()), "F3 uint32[2] elements");
+        check(Arrays.equals(new long[] {-2147483648L}, decoded.single_signed_32()), "F3 int32[1] element");
+        check(decoded.trailing == 165, "F3 trailing scalar field after arrays");
+        check(Arrays.equals(reference, decoded.serialize()), "F3 deserialize->serialize round-trip");
+
+        // Mutating an array returned by an accessor must not mutate internal state or invariants.
+        long[] copiedOut = decoded.small_unsigned();
+        copiedOut[1] = 999L;
+        check(Arrays.equals(new long[] {5, 2, 7}, decoded.small_unsigned()), "F3 accessor returns defensive copy");
+        check(Arrays.equals(reference, decoded.serialize()), "F3 serialized output remains unaffected by accessor mutation");
+
+        FixedArrays zeros = new FixedArrays(
+                new long[] {0, 0, 0, 0, 0},
+                new long[] {0, 0, 0},
+                new long[] {0, 0, 0},
+                new long[] {0, 0},
+                new long[] {0, 0},
+                new long[] {0, 0},
+                new long[] {0},
+                0);
+        check(Arrays.equals(hex("000000000000000000000000000000000000000000000000"), zeros.serialize()),
+                "F3 zero boundaries");
+
+        FixedArrays max = new FixedArrays(
+                new long[] {1, 1, 1, 1, 1},
+                new long[] {7, 7, 7},
+                new long[] {15, 15, 15},
+                new long[] {4095, 4095},
+                new long[] {32767, 32767},
+                new long[] {4294967295L, 4294967295L},
+                new long[] {2147483647L},
+                255);
+        check(Arrays.equals(hex("ffff7befffffffffefffefffffffffffffffffffffffef1f"), max.serialize()),
+                "F3 maximum boundaries");
+
+        FixedArrays minSigned = new FixedArrays(
+                new long[] {0, 0, 0, 0, 0},
+                new long[] {0, 0, 0},
+                new long[] {-16, -16, -16},
+                new long[] {0, 0},
+                new long[] {-32768, -32768},
+                new long[] {0, 0},
+                new long[] {-2147483648L},
+                0);
+        check(Arrays.equals(hex("000084100000000010001000000000000000000000001000"), minSigned.serialize()),
+                "F3 minimum signed boundaries");
+    }
+
     private static void verifyImplicitZeroExtension() {
         FixedPrimitives f1 = FixedPrimitives.deserialize(hex("05 2e fb 78 56 34"));
         check(f1.unsigned_value == 5, "F1 truncated input preserves earlier fields");
@@ -67,6 +142,17 @@ public final class PocVerification {
 
         FixedPrimitives excess = FixedPrimitives.deserialize(hex("05 2e fb 78 56 34 12 ff"));
         check(excess.wide_value == 0x12345678L, "excess trailing bytes are ignored");
+
+        FixedArrays f3Truncated = FixedArrays.deserialize(hex("ad7a"));
+        check(Arrays.equals(new long[] {1, 0, 1, 1, 0}, f3Truncated.bits()), "F3 truncated preserves uint1[5]");
+        check(Arrays.equals(new long[] {5, 2, 7}, f3Truncated.small_unsigned()), "F3 truncated preserves uint3[3]");
+        check(Arrays.equals(new long[] {1, 0, 0}, f3Truncated.small_signed()), "F3 truncated zero-extends partial/missing elements");
+        check(Arrays.equals(new long[] {0, 0}, f3Truncated.crossing_unsigned()), "F3 truncated zero-extends later array");
+        check(f3Truncated.trailing == 0, "F3 truncated zero-extends trailing scalar");
+
+        byte[] f3Excess = hex("ad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b014ff");
+        FixedArrays f3DecodedExcess = FixedArrays.deserialize(f3Excess);
+        check(f3DecodedExcess.trailing == 165, "F3 excess trailing bytes are ignored");
     }
 
     private static void verifyFailures() {
@@ -86,6 +172,40 @@ public final class PocVerification {
         Arrays.fill(larger, (byte) 0x55);
         new FixedPrimitives(1, 2, 3).serialize(larger);
         check(larger[larger.length - 1] == (byte) 0x55, "serialization leaves output beyond the encoded value alone");
+
+        // F3 array length, null, and element-range validations.
+        expectNullPointer(() -> new FixedArrays(
+                null, new long[] {0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0},
+                new long[] {0, 0}, new long[] {0, 0}, new long[] {0}, 0), "F3 null array");
+        expectIllegalArgument(() -> new FixedArrays(
+                new long[] {0, 0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0},
+                new long[] {0, 0}, new long[] {0, 0}, new long[] {0}, 0), "F3 short array");
+        expectIllegalArgument(() -> new FixedArrays(
+                new long[] {0, 0, 0, 0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0},
+                new long[] {0, 0}, new long[] {0, 0}, new long[] {0}, 0), "F3 long array");
+        expectIllegalArgument(() -> new FixedArrays(
+                new long[] {0, 0, 2, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0},
+                new long[] {0, 0}, new long[] {0, 0}, new long[] {0}, 0), "F3 uint1 element above max");
+        expectIllegalArgument(() -> new FixedArrays(
+                new long[] {0, 0, 0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, -17, 0}, new long[] {0, 0},
+                new long[] {0, 0}, new long[] {0, 0}, new long[] {0}, 0), "F3 int5 element below min");
+        expectIllegalArgument(() -> new FixedArrays(
+                new long[] {0, 0, 0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0},
+                new long[] {0, 0}, new long[] {0, 0x1_0000_0000L}, new long[] {0}, 0), "F3 uint32 element above max");
+        expectIllegalArgument(() -> new FixedArrays(
+                new long[] {0, 0, 0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0},
+                new long[] {0, 0}, new long[] {0, 0}, new long[] {-2147483649L}, 0), "F3 int32 element below min");
+
+        FixedArrays validForSize = new FixedArrays(
+                new long[] {0, 0, 0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0, 0}, new long[] {0, 0},
+                new long[] {0, 0}, new long[] {0, 0}, new long[] {0}, 0);
+        byte[] f3TooSmall = new byte[FixedArrays.SERIALIZED_SIZE - 1];
+        expectIllegalArgument(() -> validForSize.serialize(f3TooSmall), "F3 insufficient output capacity");
+
+        byte[] f3Larger = new byte[FixedArrays.SERIALIZED_SIZE + 1];
+        Arrays.fill(f3Larger, (byte) 0x5A);
+        validForSize.serialize(f3Larger);
+        check(f3Larger[f3Larger.length - 1] == (byte) 0x5A, "F3 serialization leaves trailing output alone");
     }
 
     private static byte[] hex(String value) {
@@ -102,6 +222,15 @@ public final class PocVerification {
             action.run();
             throw new AssertionError(label + " should fail");
         } catch (IllegalArgumentException expected) {
+            // Expected validation failure.
+        }
+    }
+
+    private static void expectNullPointer(Runnable action, String label) {
+        try {
+            action.run();
+            throw new AssertionError(label + " should fail");
+        } catch (NullPointerException expected) {
             // Expected validation failure.
         }
     }

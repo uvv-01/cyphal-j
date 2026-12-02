@@ -1,0 +1,10 @@
+# Project-owned Cyphal-J F3 fixed-length primitive integer array fixture; author: Yuvraj Singh.
+@sealed
+uint1[5] bits
+uint3[3] small_unsigned
+int5[3] small_signed
+uint12[2] crossing_unsigned
+int16[2] signed_words
+uint32[2] wide_unsigned
+int32[1] single_signed_32
+uint8 trailing
