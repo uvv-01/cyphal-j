@@ -6,6 +6,7 @@ import argparse
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 import pydsdl
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
@@ -23,6 +24,9 @@ JAVA_RESERVED_WORDS = frozenset(
     try void volatile while true false null _ exports module open opens provides requires to transitive uses
     with yield record sealed permits var""".split()
 )
+GENERATED_METHOD_NAMES = frozenset(
+    "serialize deserialize toString hashCode equals getClass wait notify notifyAll clone finalize".split()
+)
 
 
 def is_java_identifier(value: str) -> bool:
@@ -36,6 +40,7 @@ class Field:
     signed: bool
     minimum: int
     maximum: int
+    array_length: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -45,6 +50,38 @@ class Type:
     source_path: str
     serialized_size: int
     fields: tuple[Field, ...]
+
+
+def _describe_integer_field(
+    dsdl_type: pydsdl.CompositeType,
+    field_name: str,
+    data_type: pydsdl.SerializableType,
+    array_length: Optional[int] = None,
+) -> Field:
+    if not isinstance(data_type, (pydsdl.SignedIntegerType, pydsdl.UnsignedIntegerType)):
+        kind = "array element" if array_length is not None else "field"
+        raise ValueError(
+            f"Only fixed-width integer {kind}s are supported in this PoC: "
+            f"{dsdl_type.full_name}.{field_name} ({data_type})"
+        )
+    if data_type.alignment_requirement != 1:
+        raise ValueError(
+            f"Only 1-bit-aligned integer fields are supported in this PoC: "
+            f"{dsdl_type.full_name}.{field_name} ({data_type.alignment_requirement}-bit alignment)"
+        )
+    if data_type.bit_length > 32:
+        raise ValueError(
+            f"Integer fields wider than 32 bits are not supported in this PoC: "
+            f"{dsdl_type.full_name}.{field_name} ({data_type.bit_length} bits)"
+        )
+    return Field(
+        name=field_name,
+        bit_length=data_type.bit_length,
+        signed=isinstance(data_type, pydsdl.SignedIntegerType),
+        minimum=int(data_type.inclusive_value_range.min),
+        maximum=int(data_type.inclusive_value_range.max),
+        array_length=array_length,
+    )
 
 
 def describe_type(dsdl_type: pydsdl.CompositeType) -> Type:
@@ -61,40 +98,51 @@ def describe_type(dsdl_type: pydsdl.CompositeType) -> Type:
         # Constants are attributes too, but are not serialized fields.
         if not isinstance(attribute, pydsdl.Field):
             continue
-        data_type = attribute.data_type
-        if not isinstance(data_type, (pydsdl.SignedIntegerType, pydsdl.UnsignedIntegerType)):
-            raise ValueError(
-                f"Only fixed-width integer fields are supported in this PoC: "
-                f"{dsdl_type.full_name}.{attribute.name} ({data_type})"
-            )
-        if data_type.alignment_requirement != 1:
-            raise ValueError(
-                f"Only 1-bit-aligned integer fields are supported in this PoC: "
-                f"{dsdl_type.full_name}.{attribute.name} ({data_type.alignment_requirement}-bit alignment)"
-            )
-        if data_type.bit_length > 32:
-            raise ValueError(
-                f"Integer fields wider than 32 bits are not supported in this PoC: "
-                f"{dsdl_type.full_name}.{attribute.name} ({data_type.bit_length} bits)"
-            )
         if not is_java_identifier(attribute.name):
             raise ValueError(f"Java field identifier mapping is not implemented for {attribute.name!r}")
-        fields.append(
-            Field(
-                name=attribute.name,
-                bit_length=data_type.bit_length,
-                signed=isinstance(data_type, pydsdl.SignedIntegerType),
-                minimum=int(data_type.inclusive_value_range.min),
-                maximum=int(data_type.inclusive_value_range.max),
+        data_type = attribute.data_type
+        if isinstance(data_type, pydsdl.FixedLengthArrayType):
+            if attribute.name in GENERATED_METHOD_NAMES:
+                raise ValueError(
+                    f"Array field name collides with generated/Object method name: {attribute.name!r}"
+                )
+            if data_type.alignment_requirement != 1:
+                raise ValueError(
+                    f"Only 1-bit-aligned fixed-length arrays are supported in this PoC: "
+                    f"{dsdl_type.full_name}.{attribute.name} ({data_type.alignment_requirement}-bit alignment)"
+                )
+            if data_type.capacity < 1:
+                raise ValueError(
+                    f"Fixed-length array capacity must be positive: "
+                    f"{dsdl_type.full_name}.{attribute.name} ({data_type.capacity})"
+                )
+            fields.append(
+                _describe_integer_field(
+                    dsdl_type,
+                    attribute.name,
+                    data_type.element_type,
+                    array_length=int(data_type.capacity),
+                )
             )
-        )
+        else:
+            fields.append(_describe_integer_field(dsdl_type, attribute.name, data_type))
 
-    total_bits = sum(field.bit_length for field in fields)
+    total_bits = sum(
+        field.bit_length * (field.array_length if field.array_length is not None else 1)
+        for field in fields
+    )
+    serialized_size = (total_bits + 7) // 8
+    padded_bits = serialized_size * 8
+    if int(dsdl_type.bit_length_set.min) != padded_bits or int(dsdl_type.bit_length_set.max) != padded_bits:
+        raise ValueError(
+            f"Unexpected bit length set for {dsdl_type.full_name}: "
+            f"expected {padded_bits} bits, got {dsdl_type.bit_length_set}"
+        )
     return Type(
         package_name=package_name,
         type_name=type_name,
         source_path=dsdl_type.source_file_path.name,
-        serialized_size=(total_bits + 7) // 8,
+        serialized_size=serialized_size,
         fields=tuple(fields),
     )
 

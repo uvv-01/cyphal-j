@@ -8,17 +8,44 @@ import java.util.Objects;
 public final class {{ type_name }} {
     public static final int SERIALIZED_SIZE = {{ serialized_size }};
 {% for field in fields %}
+{% if field.array_length is not none %}
+    private final long[] {{ field.name }};
+{% else %}
     public final long {{ field.name }};
+{% endif %}
 {% endfor %}
 
-    public {{ type_name }}({% for field in fields %}long {{ field.name }}{% if not loop.last %}, {% endif %}{% endfor %}) {
+    public {{ type_name }}({% for field in fields %}{{ "long[]" if field.array_length is not none else "long" }} {{ field.name }}{% if not loop.last %}, {% endif %}{% endfor %}) {
 {% for field in fields %}
+{% if field.array_length is not none %}
+        Objects.requireNonNull({{ field.name }}, "{{ field.name }}");
+        if ({{ field.name }}.length != {{ field.array_length }}) {
+            throw new IllegalArgumentException("{{ field.name }} requires length {{ field.array_length }}");
+        }
+        long[] {{ field.name }}Copy_ = Arrays.copyOf({{ field.name }}, {{ field.array_length }});
+        for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
+            long element_ = {{ field.name }}Copy_[i_];
+            if (element_ < {{ field.minimum }}L || element_ > {{ field.maximum }}L) {
+                throw new IllegalArgumentException("{{ field.name }}[" + i_ + "] is outside [{{ field.minimum }}, {{ field.maximum }}]");
+            }
+        }
+        this.{{ field.name }} = {{ field.name }}Copy_;
+{% else %}
         if ({{ field.name }} < {{ field.minimum }}L || {{ field.name }} > {{ field.maximum }}L) {
             throw new IllegalArgumentException("{{ field.name }} is outside [{{ field.minimum }}, {{ field.maximum }}]");
         }
         this.{{ field.name }} = {{ field.name }};
+{% endif %}
 {% endfor %}
     }
+{% for field in fields %}
+{% if field.array_length is not none %}
+
+    public long[] {{ field.name }}() {
+        return Arrays.copyOf(this.{{ field.name }}, this.{{ field.name }}.length);
+    }
+{% endif %}
+{% endfor %}
 
     public byte[] serialize() {
         return serialize(new byte[SERIALIZED_SIZE]);
@@ -32,8 +59,15 @@ public final class {{ type_name }} {
         Arrays.fill(destination, 0, SERIALIZED_SIZE, (byte) 0);
         int bitOffset = 0;
 {% for field in fields %}
+{% if field.array_length is not none %}
+        for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
+            BitCodec.write(destination, bitOffset, {{ field.bit_length }}, this.{{ field.name }}[i_]);
+            bitOffset += {{ field.bit_length }};
+        }
+{% else %}
         BitCodec.write(destination, bitOffset, {{ field.bit_length }}, this.{{ field.name }});
         bitOffset += {{ field.bit_length }};
+{% endif %}
 {% endfor %}
         return destination;
     }
@@ -42,8 +76,16 @@ public final class {{ type_name }} {
         Objects.requireNonNull(source, "source");
         int bitOffset = 0;
 {% for field in fields %}
+{% if field.array_length is not none %}
+        long[] {{ field.name }} = new long[{{ field.array_length }}];
+        for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
+            {{ field.name }}[i_] = BitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }});
+            bitOffset += {{ field.bit_length }};
+        }
+{% else %}
         long {{ field.name }} = BitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }});
         bitOffset += {{ field.bit_length }};
+{% endif %}
 {% endfor %}
         return new {{ type_name }}({% for field in fields %}{{ field.name }}{% if not loop.last %}, {% endif %}{% endfor %});
     }

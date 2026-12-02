@@ -101,8 +101,9 @@ def main() -> None:
         print("Public Nunavut generator hook outputs:")
         for path in result.generated_files:
             print(path)
-        if len(result.generated_files) != 2:
-            raise RuntimeError(f"Expected 2 generated probe files, got {len(result.generated_files)}")
+        expected_count = len(list((ROOT / "dsdl" / "poc").glob("*.dsdl")))
+        if len(result.generated_files) != expected_count:
+            raise RuntimeError(f"Expected {expected_count} generated probe files, got {len(result.generated_files)}")
     finally:
         if output_context is not None:
             output_context.cleanup()

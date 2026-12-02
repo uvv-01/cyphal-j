@@ -15,5 +15,18 @@
       "signed_sample": -12345
     },
     "hex": "edbc7afc0c"
+  },
+  "FixedArrays": {
+    "values": {
+      "bits": [1, 0, 1, 1, 0],
+      "small_unsigned": [5, 2, 7],
+      "small_signed": [-3, 12, -16],
+      "crossing_unsigned": [2748, 291],
+      "signed_words": [-12345, 32767],
+      "wide_unsigned": [305419896, 4294967295],
+      "single_signed_32": [-2147483648],
+      "trailing": 165
+    },
+    "hex": "ad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b014"
   }
 }
