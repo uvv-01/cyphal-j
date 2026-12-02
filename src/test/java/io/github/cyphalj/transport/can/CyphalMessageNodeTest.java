@@ -138,6 +138,107 @@ class CyphalMessageNodeTest {
     }
 
     @Test
+    void laterPriorityTransferWaitsForEarlierTransferInSameSession() {
+        TestDriver driver = new TestDriver(-1);
+        AtomicLong now = new AtomicLong(0);
+        CyphalMessageNode node = node(driver, now);
+        List<CyphalMessage> received = new ArrayList<CyphalMessage>();
+        node.subscribe(SUBJECT_A, message -> {
+            received.add(message);
+            if (message.getTransferId() == 1) {
+                driver.enqueue(encode(SUBJECT_A, SOURCE, 1, 3, new byte[] {3}).get(0));
+                assertFalse(node.poll(), "reentrant polling waits until the ordered callback batch completes");
+            }
+        });
+
+        inject(node, driver, encode(SUBJECT_A, SOURCE, 4, 0, new byte[] {0}));
+        List<CanFrame> earlier = encode(SUBJECT_A, SOURCE, 6, 1, sequence(30));
+        List<CanFrame> later = encode(SUBJECT_A, SOURCE, 1, 2, sequence(31));
+
+        now.set(1);
+        driver.enqueue(earlier.get(0));
+        node.pollAvailable();
+        now.set(2);
+        driver.enqueue(later.get(0));
+        node.pollAvailable();
+        for (int i = 1; i < later.size(); i++) {
+            now.set(2 + i);
+            driver.enqueue(later.get(i));
+            node.pollAvailable();
+        }
+
+        assertEquals(1, received.size(), "the later transfer is held while TID 1 is assembling");
+        assertEquals(1, node.getStatistics().getBufferedTransfers());
+        inject(node, driver, later);
+        assertEquals(1, node.getStatistics().getDuplicateTransfers());
+        assertEquals(1, node.getStatistics().getBufferedTransfers());
+
+        for (int i = 1; i < earlier.size(); i++) {
+            now.set(10 + i);
+            driver.enqueue(earlier.get(i));
+            node.pollAvailable();
+        }
+
+        assertEquals(Arrays.asList(0, 1, 2, 3), transferIds(received));
+        assertEquals(0, node.getStatistics().getBufferedTransfers());
+        assertEquals(1, node.getStatistics().getReorderedTransfers());
+    }
+
+    @Test
+    void laterTransferIsReleasedWhenEarlierAssemblyTimesOut() {
+        TestDriver driver = new TestDriver(-1);
+        AtomicLong now = new AtomicLong(0);
+        CyphalMessageNode node = new CyphalMessageNode(driver, 7, CanFrame.Format.CLASSIC,
+                now::get, limits(100, 10, 8, 8, 32, 4096));
+        List<CyphalMessage> received = new ArrayList<CyphalMessage>();
+        node.subscribe(SUBJECT_A, received::add);
+
+        inject(node, driver, encode(SUBJECT_A, SOURCE, 4, 0, new byte[] {0}));
+        List<CanFrame> earlier = encode(SUBJECT_A, SOURCE, 6, 1, sequence(30));
+        List<CanFrame> later = encode(SUBJECT_A, SOURCE, 1, 2, sequence(31));
+        driver.enqueue(earlier.get(0));
+        node.pollAvailable();
+        inject(node, driver, later);
+
+        assertEquals(Arrays.asList(0), transferIds(received));
+        assertEquals(1, node.getStatistics().getBufferedTransfers());
+
+        now.set(11);
+        assertFalse(node.poll(), "an empty poll advances deterministic timeout processing");
+        assertEquals(Arrays.asList(0, 2), transferIds(received));
+        assertEquals(1, node.getStatistics().getTimedOutTransfers());
+        assertEquals(0, node.getStatistics().getBufferedTransfers());
+    }
+
+    @Test
+    void transferIdSequenceUsesModuloWrapAndSuppressesLateStaleId() {
+        TestDriver driver = new TestDriver(-1);
+        AtomicLong now = new AtomicLong(0);
+        CyphalMessageNode node = node(driver, now);
+        List<CyphalMessage> received = new ArrayList<CyphalMessage>();
+        node.subscribe(SUBJECT_A, received::add);
+        inject(node, driver, encode(SUBJECT_A, SOURCE, 3, 30, new byte[] {30}));
+        inject(node, driver, encode(SUBJECT_A, SOURCE, 3, 31, new byte[] {31}));
+        inject(node, driver, encode(SUBJECT_A, SOURCE, 3, 0, new byte[] {0}));
+        inject(node, driver, encode(SUBJECT_A, SOURCE, 3, 31, new byte[] {99}));
+        assertEquals(Arrays.asList(30, 31, 0), transferIds(received));
+        assertEquals(1, node.getStatistics().getStaleTransfers());
+    }
+
+    @Test
+    void differentSourcesOnSameSubjectKeepOrderingStateIndependent() {
+        TestDriver driver = new TestDriver(-1);
+        CyphalMessageNode node = node(driver, new AtomicLong());
+        List<CyphalMessage> received = new ArrayList<CyphalMessage>();
+        node.subscribe(SUBJECT_A, received::add);
+        inject(node, driver, encode(SUBJECT_A, SOURCE, 3, 5, new byte[] {1}));
+        inject(node, driver, encode(SUBJECT_A, SOURCE + 1, 3, 1, new byte[] {2}));
+        inject(node, driver, encode(SUBJECT_A, SOURCE, 3, 6, new byte[] {3}));
+        assertEquals(Arrays.asList(5, 1, 6), transferIds(received));
+        assertEquals(Arrays.asList(SOURCE, SOURCE + 1, SOURCE), sourceIds(received));
+    }
+
+    @Test
     void malformedCrcAndOutOfOrderFramesAreRejectedAndCleanedUp() {
         TestDriver driver = new TestDriver(-1);
         CyphalMessageNode node = node(driver, new AtomicLong());
@@ -340,6 +441,18 @@ class CyphalMessageNodeTest {
     private static void assertArrayStartsWith(byte[] expected, byte[] actual) {
         assertTrue(actual.length >= expected.length);
         assertArrayEquals(expected, Arrays.copyOf(actual, expected.length));
+    }
+
+    private static List<Integer> transferIds(List<CyphalMessage> messages) {
+        List<Integer> result = new ArrayList<Integer>();
+        for (CyphalMessage message : messages) result.add(message.getTransferId());
+        return result;
+    }
+
+    private static List<Integer> sourceIds(List<CyphalMessage> messages) {
+        List<Integer> result = new ArrayList<Integer>();
+        for (CyphalMessage message : messages) result.add(message.getSourceNodeId());
+        return result;
     }
 
     private static final class TestDriver implements CanDriver {

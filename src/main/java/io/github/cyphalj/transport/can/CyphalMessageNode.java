@@ -35,19 +35,25 @@ public final class CyphalMessageNode {
             new LinkedHashMap<SessionKey, RxSession>();
     private final Map<Integer, List<Consumer<CyphalMessage>>> subscribers =
             new LinkedHashMap<Integer, List<Consumer<CyphalMessage>>>();
+    private final List<Delivery> deferredDeliveries = new ArrayList<Delivery>();
+    private final List<Delivery> callbackQueue = new ArrayList<Delivery>();
 
     private int inFlightTransfers;
+    private int bufferedTransfers;
     private long lastClockValue;
     private boolean hasClockValue;
     private long receivedFrames;
     private long dispatchedTransfers;
     private long malformedFrames;
     private long duplicateTransfers;
+    private long staleTransfers;
+    private long reorderedTransfers;
     private long timedOutTransfers;
     private long evictedReceiveStates;
     private long resourceLimitDrops;
     private long callbackExceptions;
     private long ignoredFrames;
+    private boolean dispatchingCallbacks;
 
     public CyphalMessageNode(CanDriver driver, int localNodeId, CanFrame.Format format) {
         this(driver, localNodeId, format, System::nanoTime, CyphalMessageNodeLimits.defaults());
@@ -132,25 +138,36 @@ public final class CyphalMessageNode {
     }
 
     /**
-     * Polls and processes at most one driver frame. Returns true when a frame
-     * was consumed, whether or not it completed a transfer.
+     * Polls and processes at most one driver frame, then expires timed-out
+     * receive state even when no frame was available. Returns true only when
+     * a frame was consumed. Any resulting callbacks run on the polling thread.
      */
     public boolean poll() {
         synchronized (pollLock) {
+            synchronized (receiveLock) {
+                if (dispatchingCallbacks) return false;
+            }
             Optional<CanFrame> next = driver.poll();
-            if (!next.isPresent()) return false;
             long now = clock.getAsLong();
+            List<Delivery> deliveries = new ArrayList<Delivery>();
             synchronized (receiveLock) {
                 if (hasClockValue && now - lastClockValue < 0) {
                     throw new IllegalStateException("clock moved backwards");
                 }
                 lastClockValue = now;
                 hasClockValue = true;
-                receivedFrames++;
+                if (next.isPresent()) receivedFrames++;
+                pruneExpired(now);
+                if (next.isPresent()) {
+                    Delivery delivery = acceptFrame(next.get(), now);
+                    if (delivery != null) deliveries.add(delivery);
+                }
+                releaseUnblockedTransfers();
+                deliveries.addAll(deferredDeliveries);
+                deferredDeliveries.clear();
             }
-            Delivery delivery = acceptFrame(next.get(), now);
-            if (delivery != null) dispatch(delivery);
-            return true;
+            dispatchAll(deliveries);
+            return next.isPresent();
         }
     }
     /** Polls until the driver has no immediately available frame; returns consumed frame count. */
@@ -163,9 +180,10 @@ public final class CyphalMessageNode {
     public CyphalMessageNodeStatistics getStatistics() {
         synchronized (receiveLock) {
             return new CyphalMessageNodeStatistics(receivedFrames, dispatchedTransfers,
-                    malformedFrames, duplicateTransfers, timedOutTransfers,
+                    malformedFrames, duplicateTransfers, staleTransfers, reorderedTransfers,
+                    timedOutTransfers,
                     evictedReceiveStates, resourceLimitDrops, callbackExceptions, ignoredFrames,
-                    rxSessions.size(), inFlightTransfers);
+                    rxSessions.size(), inFlightTransfers, bufferedTransfers);
         }
     }
 
@@ -194,7 +212,6 @@ public final class CyphalMessageNode {
         int mtu = frame.getFormat() == CanFrame.Format.CLASSIC ? 8 : 64;
 
         synchronized (receiveLock) {
-            pruneExpired(now);
             List<Consumer<CyphalMessage>> listeners = subscribers.get(id.getSubjectId());
             if (listeners == null || listeners.isEmpty()) {
                 ignoredFrames++;
@@ -253,9 +270,9 @@ public final class CyphalMessageNode {
                     return null;
                 }
                 discardAssembly(session, id.getPriority());
-                if (inFlightTransfers >= limits.getMaximumInFlightTransfers()) {
+                if (inFlightTransfers + bufferedTransfers >= limits.getMaximumInFlightTransfers()) {
                     evictOldestAssembly();
-                    if (inFlightTransfers >= limits.getMaximumInFlightTransfers()) {
+                    if (inFlightTransfers + bufferedTransfers >= limits.getMaximumInFlightTransfers()) {
                         resourceLimitDrops++;
                         touch(key, session);
                         return null;
@@ -322,18 +339,12 @@ public final class CyphalMessageNode {
                 touch(key, session);
                 return null;
             }
-            if (isDuplicateStart(session, transfer.getTransferId(), assembly.firstFrameNanos)) {
-                duplicateTransfers++;
-                touch(key, session);
-                return null;
-            }
-            session.lastAcceptedTransferId = transfer.getTransferId();
-            session.lastAcceptedTimestampNanos = assembly.firstFrameNanos;
-            touch(key, session);
-            dispatchedTransfers++;
-            return new Delivery(new CyphalMessage(id.getSubjectId(), id.getSourceNodeIdOrPseudoId(),
-                    id.getPriority(), transfer.getTransferId(), assembly.firstFrameNanos, false, payload),
+            Delivery delivery = completeTransfer(session, transfer.getTransferId(), assembly.firstFrameNanos,
+                    new CyphalMessage(id.getSubjectId(), id.getSourceNodeIdOrPseudoId(),
+                            id.getPriority(), transfer.getTransferId(), assembly.firstFrameNanos, false, payload),
                     new ArrayList<Consumer<CyphalMessage>>(listeners));
+            touch(key, session);
+            return delivery;
         }
     }
 
@@ -355,29 +366,178 @@ public final class CyphalMessageNode {
             resourceLimitDrops++;
             return null;
         }
-        if (isDuplicateStart(session, transferId, now)) {
-            duplicateTransfers++;
-            return null;
-        }
         SessionKey key = new SessionKey(id.getSourceNodeIdOrPseudoId(), id.getSubjectId());
         if (session == null) session = getOrCreateSession(key);
         if (session == null) {
             resourceLimitDrops++;
             return null;
         }
-        session.lastAcceptedTransferId = transferId;
-        session.lastAcceptedTimestampNanos = now;
-        touch(key, session);
-        dispatchedTransfers++;
-        return new Delivery(new CyphalMessage(id.getSubjectId(), id.getSourceNodeIdOrPseudoId(),
-                id.getPriority(), transferId, now, false, payload),
+        Delivery delivery = completeTransfer(session, transferId, now,
+                new CyphalMessage(id.getSubjectId(), id.getSourceNodeIdOrPseudoId(),
+                        id.getPriority(), transferId, now, false, payload),
                 new ArrayList<Consumer<CyphalMessage>>(listeners));
+        touch(key, session);
+        return delivery;
     }
 
     private boolean isDuplicateStart(RxSession session, int transferId, long timestamp) {
         return session != null && session.lastAcceptedTransferId == transferId
                 && !elapsedMoreThan(timestamp, session.lastAcceptedTimestampNanos,
                         limits.getTransferIdTimeoutNanos());
+    }
+
+    private Delivery completeTransfer(RxSession session, int transferId, long timestamp,
+                                      CyphalMessage message, List<Consumer<CyphalMessage>> listeners) {
+        if (session.pending.containsKey(transferId)) {
+            duplicateTransfers++;
+            return null;
+        }
+        Delivery completed = new Delivery(message, listeners);
+        if (session.lastAcceptedTransferId < 0) {
+            if (!hasPrecedingAssembly(session, transferId, timestamp)
+                    && !hasPrecedingPending(session, transferId, timestamp)) {
+                acceptTransfer(session, transferId, timestamp);
+                return completed;
+            }
+            if (inFlightTransfers + bufferedTransfers >= limits.getMaximumInFlightTransfers()) {
+                resourceLimitDrops++;
+                return null;
+            }
+            session.pending.put(transferId, new PendingTransfer(timestamp, completed));
+            bufferedTransfers++;
+            reorderedTransfers++;
+            return null;
+        }
+        if (isDuplicateStart(session, transferId, timestamp)) {
+            duplicateTransfers++;
+            return null;
+        }
+        if (hasPrecedingAssembly(session, transferId, timestamp)
+                || hasPrecedingPending(session, transferId, timestamp)) {
+            if (inFlightTransfers + bufferedTransfers >= limits.getMaximumInFlightTransfers()) {
+                resourceLimitDrops++;
+                return null;
+            }
+            session.pending.put(transferId, new PendingTransfer(timestamp, completed));
+            bufferedTransfers++;
+            reorderedTransfers++;
+            return null;
+        }
+        if (elapsedMoreThan(timestamp, session.lastAcceptedTimestampNanos,
+                limits.getTransferIdTimeoutNanos())) {
+            acceptTransfer(session, transferId, timestamp);
+            return completed;
+        }
+        int distance = transferIdDistance(transferId, session.lastAcceptedTransferId);
+        if (distance == 0) {
+            duplicateTransfers++;
+            return null;
+        }
+        // With a modulo-32 counter, deltas 16..31 are behind (or exactly
+        // ambiguous at 16) within the forward half-range. Timeout recovery
+        // below is the unambiguous way to establish a new baseline.
+        if (distance >= 16) {
+            staleTransfers++;
+            return null;
+        }
+        acceptTransfer(session, transferId, timestamp);
+        return completed;
+    }
+
+    private void acceptTransfer(RxSession session, int transferId, long timestamp) {
+        long previousTimestamp = session.lastAcceptedTimestampNanos;
+        boolean hadPrevious = session.lastAcceptedTransferId >= 0;
+        session.lastAcceptedTransferId = transferId;
+        session.lastAcceptedTimestampNanos = hadPrevious && timestamp < previousTimestamp
+                ? previousTimestamp : timestamp;
+        dispatchedTransfers++;
+    }
+
+    private boolean hasPrecedingAssembly(RxSession session, int transferId, long timestamp) {
+        if (session.lastAcceptedTransferId < 0) {
+            for (Assembly assembly : session.assemblies.values()) {
+                if (assembly.firstFrameNanos < timestamp) return true;
+            }
+            return false;
+        }
+        int candidateDistance = transferIdDistance(transferId, session.lastAcceptedTransferId);
+        for (Assembly assembly : session.assemblies.values()) {
+            int distance = transferIdDistance(assembly.transferId, session.lastAcceptedTransferId);
+            if (distance > 0 && distance < candidateDistance && candidateDistance < 16) return true;
+        }
+        return false;
+    }
+
+    private boolean hasPrecedingPending(RxSession session, int transferId, long timestamp) {
+        if (session.pending.isEmpty()) return false;
+        if (session.lastAcceptedTransferId < 0) {
+            for (PendingTransfer pending : session.pending.values()) {
+                if (pending.timestampNanos < timestamp) return true;
+            }
+            return false;
+        }
+        int candidateDistance = transferIdDistance(transferId, session.lastAcceptedTransferId);
+        for (Integer pendingId : session.pending.keySet()) {
+            int distance = transferIdDistance(pendingId, session.lastAcceptedTransferId);
+            if (distance > 0 && distance < candidateDistance && candidateDistance < 16) return true;
+        }
+        return false;
+    }
+
+    private void releaseUnblockedTransfers() {
+        for (RxSession session : rxSessions.values()) {
+            boolean released;
+            do {
+                released = false;
+                if (session.pending.isEmpty()) break;
+                Integer candidateId = nextPendingId(session);
+                if (candidateId == null) {
+                    for (Integer staleId : new ArrayList<Integer>(session.pending.keySet())) {
+                        session.pending.remove(staleId);
+                        bufferedTransfers--;
+                        staleTransfers++;
+                    }
+                    break;
+                }
+                PendingTransfer candidate = session.pending.get(candidateId);
+                if (hasPrecedingAssembly(session, candidateId, candidate.timestampNanos)) break;
+                session.pending.remove(candidateId);
+                bufferedTransfers--;
+                acceptTransfer(session, candidateId, candidate.timestampNanos);
+                deferredDeliveries.add(candidate.delivery);
+                released = true;
+            } while (released);
+        }
+    }
+
+    private Integer nextPendingId(RxSession session) {
+        if (session.lastAcceptedTransferId < 0) {
+            Integer earliestId = null;
+            long earliestTimestamp = Long.MAX_VALUE;
+            for (Map.Entry<Integer, PendingTransfer> entry : session.pending.entrySet()) {
+                if (entry.getValue().timestampNanos < earliestTimestamp) {
+                    earliestTimestamp = entry.getValue().timestampNanos;
+                    earliestId = entry.getKey();
+                }
+            }
+            return earliestId;
+        }
+        int next = (session.lastAcceptedTransferId + 1) & TAIL_TRANSFER_ID;
+        if (session.pending.containsKey(next)) return next;
+        int selectedId = -1;
+        int selectedDistance = 32;
+        for (Integer candidateId : session.pending.keySet()) {
+            int distance = transferIdDistance(candidateId, session.lastAcceptedTransferId);
+            if (distance > 0 && distance < 16 && distance < selectedDistance) {
+                selectedId = candidateId;
+                selectedDistance = distance;
+            }
+        }
+        return selectedId < 0 ? null : selectedId;
+    }
+
+    private static int transferIdDistance(int candidate, int previous) {
+        return (candidate - previous) & TAIL_TRANSFER_ID;
     }
 
     private RxSession getOrCreateSession(SessionKey key) {
@@ -388,6 +548,7 @@ public final class CyphalMessageNode {
             if (!iterator.hasNext()) return null;
             Map.Entry<SessionKey, RxSession> oldest = iterator.next();
             inFlightTransfers -= oldest.getValue().assemblies.size();
+            bufferedTransfers -= oldest.getValue().pending.size();
             iterator.remove();
             evictedReceiveStates++;
         }
@@ -448,7 +609,8 @@ public final class CyphalMessageNode {
                             limits.getTransferIdTimeoutNanos())) {
                 session.lastAcceptedTransferId = -1;
             }
-            if (session.assemblies.isEmpty() && session.lastAcceptedTransferId < 0) {
+            if (session.assemblies.isEmpty() && session.lastAcceptedTransferId < 0
+                    && session.pending.isEmpty()) {
                 sessions.remove();
             }
         }
@@ -465,6 +627,29 @@ public final class CyphalMessageNode {
             } catch (RuntimeException ex) {
                 synchronized (receiveLock) { callbackExceptions++; }
             }
+        }
+    }
+
+    private void dispatchAll(List<Delivery> deliveries) {
+        synchronized (receiveLock) {
+            callbackQueue.addAll(deliveries);
+            if (dispatchingCallbacks) return;
+            dispatchingCallbacks = true;
+        }
+        try {
+            while (true) {
+                Delivery delivery;
+                synchronized (receiveLock) {
+                    if (callbackQueue.isEmpty()) {
+                        dispatchingCallbacks = false;
+                        return;
+                    }
+                    delivery = callbackQueue.remove(0);
+                }
+                dispatch(delivery);
+            }
+        } finally {
+            synchronized (receiveLock) { dispatchingCallbacks = false; }
         }
     }
 
@@ -515,8 +700,18 @@ public final class CyphalMessageNode {
 
     private static final class RxSession {
         private final Map<Integer, Assembly> assemblies = new LinkedHashMap<Integer, Assembly>();
+        private final Map<Integer, PendingTransfer> pending = new LinkedHashMap<Integer, PendingTransfer>();
         private int lastAcceptedTransferId = -1;
         private long lastAcceptedTimestampNanos;
+    }
+
+    private static final class PendingTransfer {
+        private final long timestampNanos;
+        private final Delivery delivery;
+        private PendingTransfer(long timestampNanos, Delivery delivery) {
+            this.timestampNanos = timestampNanos;
+            this.delivery = delivery;
+        }
     }
 
     private static final class Assembly {
