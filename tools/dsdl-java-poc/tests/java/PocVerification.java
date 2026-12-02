@@ -13,6 +13,7 @@ public final class PocVerification {
         verifyVariableArrays();
         verifyNestedComposites();
         verifyTaggedUnions();
+        verifyDelimitedComposites();
         verifyImplicitZeroExtension();
         verifyFailures();
         System.out.println("Java PoC verification passed.");
@@ -187,6 +188,70 @@ public final class PocVerification {
 
         TaggedUnion f6Excess = TaggedUnion.deserialize(hex("001faabbcc"));
         check(f6Excess.isSmallBits() && f6Excess.small_bits() == 31, "F6 excess trailing bytes are ignored");
+
+        // F7 top-level delimited truncation & excess trailing bytes:
+        DelimitedPayload f7TopTrunc = DelimitedPayload.deserialize(hex("12"));
+        check(f7TopTrunc.code == 18 && f7TopTrunc.samples().length == 0, "F7 top-level truncated zero-extends");
+
+        DelimitedPayload f7TopExcess = DelimitedPayload.deserialize(hex("12015634deadbeef"));
+        check(f7TopExcess.code == 18 && Arrays.equals(new long[] {13398}, f7TopExcess.samples()),
+                "F7 top-level excess trailing bytes are ignored");
+
+        // F7 nested delimited short delimiter (bounded decoding stops at delimiter length before parent tail):
+        DelimitedHolder f7ShortDelim = DelimitedHolder.deserialize(hex("05010000001209"));
+        check(f7ShortDelim.head == 5 && f7ShortDelim.payload.code == 18
+                && f7ShortDelim.payload.samples().length == 0 && f7ShortDelim.tail == 9,
+                "F7 nested short delimiter=1 zero-extends inner payload without corrupting parent tail");
+
+        DelimitedHolder f7ZeroDelim = DelimitedHolder.deserialize(hex("050000000009"));
+        check(f7ZeroDelim.head == 5 && f7ZeroDelim.payload.code == 0
+                && f7ZeroDelim.payload.samples().length == 0 && f7ZeroDelim.tail == 9,
+                "F7 nested zero delimiter=0 zero-extends inner payload");
+
+        // F7 nested extra bytes inside delimiter header (extent compatibility) + excess after outer struct:
+        DelimitedHolder f7ExtraInDelim = DelimitedHolder.deserialize(hex("050600000012015634aabb09ccdd"));
+        check(f7ExtraInDelim.head == 5 && f7ExtraInDelim.payload.code == 18
+                && Arrays.equals(new long[] {13398}, f7ExtraInDelim.payload.samples())
+                && f7ExtraInDelim.tail == 9,
+                "F7 extra bytes inside delimiter header are skipped before reading parent tail");
+    }
+
+    private static void verifyDelimitedComposites() {
+        check(DelimitedPayload.EXTENT_BYTES == 16, "F7 DelimitedPayload extent bytes");
+        check(DelimitedPayload.MIN_SERIALIZED_SIZE == 2, "F7 DelimitedPayload min serialized size");
+        check(DelimitedPayload.MAX_SERIALIZED_SIZE == 6, "F7 DelimitedPayload max serialized size");
+        check(DelimitedHolder.MIN_SERIALIZED_SIZE == 6, "F7 DelimitedHolder min serialized size");
+        check(DelimitedHolder.MAX_SERIALIZED_SIZE == 22, "F7 DelimitedHolder max serialized size");
+
+        // Top-level serialization emits NO 32-bit delimiter header:
+        DelimitedPayload normalPayload = new DelimitedPayload(18, new long[] {13398});
+        byte[] topNormal = normalPayload.serialize();
+        check(normalPayload.serializedSize() == 4 && Arrays.equals(hex("12015634"), topNormal),
+                "F7 top-level delimited payload omits delimiter header");
+        DelimitedPayload topNormalDecoded = DelimitedPayload.deserialize(topNormal);
+        check(topNormalDecoded.code == 18 && Arrays.equals(new long[] {13398}, topNormalDecoded.samples()),
+                "F7 top-level normal round-trip");
+
+        DelimitedPayload maxPayload = new DelimitedPayload(255, new long[] {1, 65535});
+        byte[] topMax = maxPayload.serialize();
+        check(maxPayload.serializedSize() == 6 && Arrays.equals(hex("ff020100ffff"), topMax),
+                "F7 top-level max payload reference vector");
+
+        // Nested serialization emits 32-bit unsigned delimiter header:
+        DelimitedHolder holderNormal = new DelimitedHolder(5, normalPayload, 9);
+        byte[] nestedNormal = holderNormal.serialize();
+        check(holderNormal.serializedSize() == 10 && Arrays.equals(hex("05040000001201563409"), nestedNormal),
+                "F7 nested delimited includes 32-bit delimiter header");
+        DelimitedHolder nestedNormalDecoded = DelimitedHolder.deserialize(nestedNormal);
+        check(nestedNormalDecoded.head == 5 && nestedNormalDecoded.payload.code == 18
+                && Arrays.equals(new long[] {13398}, nestedNormalDecoded.payload.samples())
+                && nestedNormalDecoded.tail == 9,
+                "F7 nested normal round-trip");
+
+        DelimitedHolder holderMax = new DelimitedHolder(7, maxPayload, 15);
+        byte[] nestedMax = holderMax.serialize();
+        check(holderMax.serializedSize() == 12 && Arrays.equals(hex("0706000000ff020100ffff0f"), nestedMax),
+                "F7 nested max payload reference vector");
     }
 
     private static void verifyTaggedUnions() {
@@ -443,6 +508,14 @@ public final class PocVerification {
         expectIllegalArgument(() -> TaggedUnion.deserialize(hex("050000")), "F6 invalid union tag 5");
         expectIllegalArgument(() -> TaggedUnion.deserialize(hex("ff0000")), "F6 invalid union tag 255");
         expectIllegalArgument(() -> activeSmall.serialize(new byte[1]), "F6 insufficient output capacity");
+
+        // F7 null delimited field, malformed delimiter lengths exceeding remaining payload, and insufficient buffer.
+        expectNullPointer(() -> new DelimitedHolder(0, null, 0), "F7 null delimited field");
+        expectIllegalArgument(() -> DelimitedHolder.deserialize(hex("0502")), "F7 truncated delimiter header with non-zero count");
+        expectIllegalArgument(() -> DelimitedHolder.deserialize(hex("05100000001201")), "F7 delimiter length exceeds remaining bytes");
+        expectIllegalArgument(() -> DelimitedHolder.deserialize(hex("05ffffffff1201")), "F7 0xFFFFFFFF delimiter overflows bounds");
+        DelimitedHolder validF7 = new DelimitedHolder(0, new DelimitedPayload(1, new long[0]), 0);
+        expectIllegalArgument(() -> validF7.serialize(new byte[validF7.serializedSize() - 1]), "F7 insufficient output capacity");
     }
 
     private static byte[] hex(String value) {

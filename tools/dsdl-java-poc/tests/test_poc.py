@@ -90,7 +90,17 @@ class GeneratorPocTests(unittest.TestCase):
         types = {item.type_name: item for item in load_types(DEFAULT_DSDL)}
         self.assertEqual(
             set(types),
-            {"FixedPrimitives", "NonAligned", "FixedArrays", "VariableArrays", "NestedLeaf", "NestedComposite", "TaggedUnion"},
+            {
+                "FixedPrimitives",
+                "NonAligned",
+                "FixedArrays",
+                "VariableArrays",
+                "NestedLeaf",
+                "NestedComposite",
+                "TaggedUnion",
+                "DelimitedPayload",
+                "DelimitedHolder",
+            },
         )
         self.assertTrue(
             all(
@@ -98,6 +108,15 @@ class GeneratorPocTests(unittest.TestCase):
                 for item in types.values()
             )
         )
+        delimited_payload = types["DelimitedPayload"]
+        self.assertTrue(delimited_payload.is_delimited)
+        self.assertEqual(delimited_payload.extent_bytes, 16)
+        self.assertEqual(delimited_payload.min_serialized_size, 2)
+        self.assertEqual(delimited_payload.max_serialized_size, 6)
+        delimited_holder = types["DelimitedHolder"]
+        self.assertFalse(delimited_holder.is_delimited)
+        self.assertEqual(delimited_holder.min_serialized_size, 6)
+        self.assertEqual(delimited_holder.max_serialized_size, 22)
         tagged_union = types["TaggedUnion"]
         self.assertTrue(tagged_union.is_union)
         self.assertEqual(tagged_union.tag_bit_length, 8)
@@ -360,8 +379,38 @@ class GeneratorPocTests(unittest.TestCase):
         with self.assertRaises(pydsdl.SerDesError):
             pydsdl.deserialize(tagged_union, bytes.fromhex("050000"))
 
+    def test_f7_delimited_top_level_vs_nested_and_extent_match_pydsdl_reference(self) -> None:
+        all_types = parsed_types()
+        delim_payload = all_types["DelimitedPayload"]
+        delim_holder = all_types["DelimitedHolder"]
+
+        top_empty = {"code": 7, "samples": []}
+        top_normal = {"code": 18, "samples": [13398]}
+        top_max = {"code": 255, "samples": [1, 65535]}
+        self.assertEqual(pydsdl.serialize(delim_payload, top_empty), bytes.fromhex("0700"))
+        self.assertEqual(pydsdl.serialize(delim_payload, top_normal), bytes.fromhex("12015634"))
+        self.assertEqual(pydsdl.serialize(delim_payload, top_max), bytes.fromhex("ff020100ffff"))
+
+        nested_normal = {"head": 5, "payload": top_normal, "tail": 9}
+        nested_max = {"head": 7, "payload": top_max, "tail": 15}
+        self.assertEqual(pydsdl.serialize(delim_holder, nested_normal), bytes.fromhex("05040000001201563409"))
+        self.assertEqual(pydsdl.serialize(delim_holder, nested_max), bytes.fromhex("0706000000ff020100ffff0f"))
+        self.assertEqual(
+            pydsdl.deserialize(delim_holder, bytes.fromhex("050600000012015634aabb09ccdd")),
+            nested_normal,
+        )
+        self.assertEqual(
+            pydsdl.deserialize(delim_holder, bytes.fromhex("05010000001209")),
+            {"head": 5, "payload": {"code": 18, "samples": []}, "tail": 9},
+        )
+        for bad_hex in ("0502", "05100000001201", "05ffffffff1201"):
+            with self.assertRaises(pydsdl.SerDesError):
+                pydsdl.deserialize(delim_holder, bytes.fromhex(bad_hex))
+
     def test_unsupported_array_and_dsdl_constructs_are_rejected(self) -> None:
         invalid_definitions = {
+            "delimited_float": "float32 x\n@extent 64\n",
+            "delimited_void": "void4\nuint4 value\n@extent 64\n",
             "union_float": "@union\n@sealed\nuint8 a\nfloat32 b\n",
             "union_reserved_variant": "@union\n@sealed\nuint8 variant\nuint16 ok\n",
             "union_ambiguous_pascal": "@union\n@sealed\nuint8 foo_bar\nuint16 fooBar\n",
@@ -374,7 +423,6 @@ class GeneratorPocTests(unittest.TestCase):
             "int64_array": "@sealed\nint64[2] wide_signed\n",
             "var_int64_array": "@sealed\nint64[<=2] wide_signed\n",
             "void_padding": "@sealed\nvoid4\nuint4 value\n",
-            "delimited_type": "uint8[2] items\n@extent 64\n",
             "reserved_field_name": "@sealed\nuint8[2] class\n",
             "var_reserved_field_name": "@sealed\nuint8[<=2] class\n",
             "method_collision": "@sealed\nuint8[2] serialize\n",

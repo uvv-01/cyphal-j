@@ -90,5 +90,23 @@
       }
     },
     "hex": "04d3fa15"
+  },
+  "DelimitedPayload": {
+    "values": {
+      "code": 18,
+      "samples": [13398]
+    },
+    "hex": "12015634"
+  },
+  "DelimitedHolder": {
+    "values": {
+      "head": 5,
+      "payload": {
+        "code": 18,
+        "samples": [13398]
+      },
+      "tail": 9
+    },
+    "hex": "05040000001201563409"
   }
 }

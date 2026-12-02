@@ -73,6 +73,8 @@ class Field:
     composite_min_size: Optional[int] = None
     composite_max_size: Optional[int] = None
     composite_variable_size: bool = False
+    composite_is_delimited: bool = False
+    composite_has_serialized_size_method: bool = False
     pascal_name: str = ""
     enum_name: str = ""
 
@@ -91,6 +93,8 @@ class Type:
     fields: tuple[Field, ...]
     is_union: bool = False
     tag_bit_length: Optional[int] = None
+    is_delimited: bool = False
+    extent_bytes: Optional[int] = None
 
 
 def _describe_integer_field(
@@ -198,6 +202,15 @@ def _describe_field(
         if nested is None:
             nested = describe_type(data_type, nested_types=nested_types)
             nested_types[key] = nested
+        if nested.is_delimited:
+            assert nested.extent_bytes is not None
+            comp_min = 4
+            comp_max = 4 + nested.extent_bytes
+            comp_var = True
+        else:
+            comp_min = nested.min_serialized_size
+            comp_max = nested.max_serialized_size
+            comp_var = nested.has_variable_fields
         return Field(
             name=attribute.name,
             bit_length=None,
@@ -205,9 +218,11 @@ def _describe_field(
             minimum=None,
             maximum=None,
             composite_java_type=_java_type_ref(parent_package, nested.package_name, nested.type_name),
-            composite_min_size=nested.min_serialized_size,
-            composite_max_size=nested.max_serialized_size,
-            composite_variable_size=nested.has_variable_fields,
+            composite_min_size=comp_min,
+            composite_max_size=comp_max,
+            composite_variable_size=comp_var,
+            composite_is_delimited=nested.is_delimited,
+            composite_has_serialized_size_method=nested.has_variable_fields,
         )
     return _describe_integer_field(parent_type, attribute.name, data_type)
 
@@ -260,11 +275,27 @@ def describe_type(
     dsdl_type: pydsdl.CompositeType,
     nested_types: Optional[dict[str, Type]] = None,
 ) -> Type:
+    cache = nested_types if nested_types is not None else {}
+    if isinstance(dsdl_type, pydsdl.DelimitedType):
+        delim_header = dsdl_type.delimiter_header_type
+        if not isinstance(delim_header, pydsdl.UnsignedIntegerType) or delim_header.bit_length != 32:
+            raise ValueError(f"Unsupported delimiter header type for {dsdl_type.full_name}: {delim_header}")
+        if dsdl_type.extent % 8 != 0 or dsdl_type.extent // 8 > 0x7FFFFFFF:
+            raise ValueError(f"Extent out of supported Java bounds for {dsdl_type.full_name}: {dsdl_type.extent}")
+        extent_bytes = int(dsdl_type.extent // 8)
+        expected_min_bits = 32
+        expected_max_bits = 32 + extent_bytes * 8
+        if int(dsdl_type.bit_length_set.min) != expected_min_bits or int(dsdl_type.bit_length_set.max) != expected_max_bits:
+            raise ValueError(
+                f"Unexpected delimited bit length set for {dsdl_type.full_name}: "
+                f"expected [{expected_min_bits}, {expected_max_bits}], got {dsdl_type.bit_length_set}"
+            )
+        inner = describe_type(dsdl_type.inner_type, nested_types=cache)
+        return replace(inner, is_delimited=True, extent_bytes=extent_bytes)
+
     is_union = isinstance(dsdl_type, pydsdl.UnionType)
     if not isinstance(dsdl_type, (pydsdl.StructureType, pydsdl.UnionType)):
-        raise ValueError(f"Only DSDL structures and unions are supported in this PoC: {dsdl_type.full_name}")
-
-    cache = nested_types if nested_types is not None else {}
+        raise ValueError(f"Only DSDL structures, unions, and delimited types are supported in this PoC: {dsdl_type.full_name}")
     package_name, type_name = _composite_name_parts(dsdl_type)
 
     raw_fields: list[Field] = []

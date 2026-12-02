@@ -6,6 +6,9 @@ import java.util.Arrays;
 import java.util.Objects;
 
 public final class {{ type_name }} {
+{% if is_delimited %}
+    public static final int EXTENT_BYTES = {{ extent_bytes }};
+{% endif %}
     public static final int TAG_BIT_LENGTH = {{ tag_bit_length }};
 {% if has_variable_fields %}
     public static final int MIN_SERIALIZED_SIZE = {{ min_serialized_size }};
@@ -121,7 +124,11 @@ public final class {{ type_name }} {
             case {{ field.enum_name }}:
 {% if field.composite_java_type is not none %}
                 bitLength = (bitLength + 7) & ~7;
-                bitLength += {{ ("this." + field.name + ".serializedSize()") if field.composite_variable_size else (field.composite_java_type + ".SERIALIZED_SIZE") }} * 8;
+{% if field.composite_is_delimited %}
+                bitLength += (4 + {{ ("this." + field.name + ".serializedSize()") if field.composite_has_serialized_size_method else (field.composite_java_type + ".SERIALIZED_SIZE") }}) * 8;
+{% else %}
+                bitLength += {{ ("this." + field.name + ".serializedSize()") if field.composite_has_serialized_size_method else (field.composite_java_type + ".SERIALIZED_SIZE") }} * 8;
+{% endif %}
 {% elif field.array_length is not none %}
                 bitLength += {{ field.array_length * field.bit_length }};
 {% elif field.max_length is not none %}
@@ -163,6 +170,10 @@ public final class {{ type_name }} {
 {% if field.composite_java_type is not none %}
                 bitOffset = (bitOffset + 7) & ~7;
                 byte[] {{ field.name }}Bytes_ = this.{{ field.name }}.serialize();
+{% if field.composite_is_delimited %}
+                BitCodec.write(destination, bitOffset, 32, {{ field.name }}Bytes_.length);
+                bitOffset += 32;
+{% endif %}
                 System.arraycopy({{ field.name }}Bytes_, 0, destination, bitOffset >>> 3, {{ field.name }}Bytes_.length);
                 bitOffset += {{ field.name }}Bytes_.length * 8;
 {% elif field.array_length is not none %}
@@ -203,11 +214,27 @@ public final class {{ type_name }} {
             case {{ loop.index0 }}: {
 {% if field.composite_java_type is not none %}
                 bitOffset = (bitOffset + 7) & ~7;
+{% if field.composite_is_delimited %}
+                long {{ field.name }}DelimBytes_ = BitCodec.read(source, bitOffset, 32, false);
+                bitOffset += 32;
+                int {{ field.name }}ByteOffset_ = bitOffset >>> 3;
+                long {{ field.name }}RemainingBytes_ = Math.max(0L, (long) source.length - {{ field.name }}ByteOffset_);
+                if (Long.compareUnsigned({{ field.name }}DelimBytes_, {{ field.name }}RemainingBytes_) > 0) {
+                    throw new IllegalArgumentException(
+                            "{{ field.name }} delimiter specifies " + Long.toUnsignedString({{ field.name }}DelimBytes_)
+                                    + " bytes, only " + {{ field.name }}RemainingBytes_ + " bytes remain");
+                }
+                int {{ field.name }}BoundedCount_ = (int) {{ field.name }}DelimBytes_;
+                byte[] {{ field.name }}Slice_ = Arrays.copyOfRange(
+                        source, {{ field.name }}ByteOffset_, {{ field.name }}ByteOffset_ + {{ field.name }}BoundedCount_);
+                return of{{ field.pascal_name }}({{ field.composite_java_type }}.deserialize({{ field.name }}Slice_));
+{% else %}
                 int {{ field.name }}ByteOffset_ = bitOffset >>> 3;
                 byte[] {{ field.name }}Slice_ = {{ field.name }}ByteOffset_ < source.length
                         ? Arrays.copyOfRange(source, {{ field.name }}ByteOffset_, source.length)
                         : new byte[0];
                 return of{{ field.pascal_name }}({{ field.composite_java_type }}.deserialize({{ field.name }}Slice_));
+{% endif %}
 {% elif field.array_length is not none %}
                 long[] {{ field.name }} = new long[{{ field.array_length }}];
                 for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {

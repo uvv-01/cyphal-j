@@ -1,0 +1,4 @@
+@sealed
+uint3 head
+DelimitedPayload.1.0 payload
+uint4 tail
