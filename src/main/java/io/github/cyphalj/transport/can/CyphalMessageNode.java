@@ -40,6 +40,8 @@ public final class CyphalMessageNode {
 
     private int inFlightTransfers;
     private int bufferedTransfers;
+    // Frame ordinal for deterministic observation ordering; comparisons use serial-number arithmetic.
+    private long receiveObservationOrder;
     private long lastClockValue;
     private boolean hasClockValue;
     private long receivedFrames;
@@ -156,10 +158,14 @@ public final class CyphalMessageNode {
                 }
                 lastClockValue = now;
                 hasClockValue = true;
-                if (next.isPresent()) receivedFrames++;
+                long observationOrder = receiveObservationOrder;
+                if (next.isPresent()) {
+                    receivedFrames++;
+                    observationOrder = ++receiveObservationOrder;
+                }
                 pruneExpired(now);
                 if (next.isPresent()) {
-                    Delivery delivery = acceptFrame(next.get(), now);
+                    Delivery delivery = acceptFrame(next.get(), now, observationOrder);
                     if (delivery != null) deliveries.add(delivery);
                 }
                 releaseUnblockedTransfers();
@@ -187,7 +193,7 @@ public final class CyphalMessageNode {
         }
     }
 
-    private Delivery acceptFrame(CanFrame frame, long now) {
+    private Delivery acceptFrame(CanFrame frame, long now, long observationOrder) {
         final CyphalCanId id;
         try {
             id = CyphalCanId.fromFrame(frame);
@@ -243,7 +249,8 @@ public final class CyphalMessageNode {
             if (start) {
                 if (end) {
                     if (session != null) discardAssembly(session, id.getPriority());
-                    Delivery delivery = completeSingle(frame, id, transferId, now, session, listeners);
+                    Delivery delivery = completeSingle(frame, id, transferId, now, observationOrder,
+                            session, listeners);
                     if (session != null) touch(key, session);
                     return delivery;
                 }
@@ -281,7 +288,7 @@ public final class CyphalMessageNode {
                 List<CanFrame> frames = new ArrayList<CanFrame>();
                 frames.add(frame);
                 Assembly assembly = new Assembly(frame.getIdentifier(), frame.getFormat(), transferId,
-                        now, data.length - 1, frames);
+                        now, observationOrder, data.length - 1, frames);
                 session.assemblies.put(id.getPriority(), assembly);
                 inFlightTransfers++;
                 touch(key, session);
@@ -340,6 +347,7 @@ public final class CyphalMessageNode {
                 return null;
             }
             Delivery delivery = completeTransfer(session, transfer.getTransferId(), assembly.firstFrameNanos,
+                    assembly.firstFrameOrder,
                     new CyphalMessage(id.getSubjectId(), id.getSourceNodeIdOrPseudoId(),
                             id.getPriority(), transfer.getTransferId(), assembly.firstFrameNanos, false, payload),
                     new ArrayList<Consumer<CyphalMessage>>(listeners));
@@ -349,6 +357,7 @@ public final class CyphalMessageNode {
     }
 
     private Delivery completeSingle(CanFrame frame, CyphalCanId id, int transferId, long now,
+                                    long observationOrder,
                                     RxSession session, List<Consumer<CyphalMessage>> listeners) {
         if (!((frame.getData()[frame.getDataLength() - 1] & TAIL_TOGGLE) != 0)) {
             malformedFrames++;
@@ -372,7 +381,7 @@ public final class CyphalMessageNode {
             resourceLimitDrops++;
             return null;
         }
-        Delivery delivery = completeTransfer(session, transferId, now,
+        Delivery delivery = completeTransfer(session, transferId, now, observationOrder,
                 new CyphalMessage(id.getSubjectId(), id.getSourceNodeIdOrPseudoId(),
                         id.getPriority(), transferId, now, false, payload),
                 new ArrayList<Consumer<CyphalMessage>>(listeners));
@@ -387,6 +396,7 @@ public final class CyphalMessageNode {
     }
 
     private Delivery completeTransfer(RxSession session, int transferId, long timestamp,
+                                      long observationOrder,
                                       CyphalMessage message, List<Consumer<CyphalMessage>> listeners) {
         if (session.pending.containsKey(transferId)) {
             duplicateTransfers++;
@@ -394,8 +404,8 @@ public final class CyphalMessageNode {
         }
         Delivery completed = new Delivery(message, listeners);
         if (session.lastAcceptedTransferId < 0) {
-            if (!hasPrecedingAssembly(session, transferId, timestamp)
-                    && !hasPrecedingPending(session, transferId, timestamp)) {
+            if (!hasPrecedingAssembly(session, transferId, observationOrder)
+                    && !hasPrecedingPending(session, transferId, observationOrder)) {
                 acceptTransfer(session, transferId, timestamp);
                 return completed;
             }
@@ -403,7 +413,7 @@ public final class CyphalMessageNode {
                 resourceLimitDrops++;
                 return null;
             }
-            session.pending.put(transferId, new PendingTransfer(timestamp, completed));
+            session.pending.put(transferId, new PendingTransfer(timestamp, observationOrder, completed));
             bufferedTransfers++;
             reorderedTransfers++;
             return null;
@@ -412,13 +422,13 @@ public final class CyphalMessageNode {
             duplicateTransfers++;
             return null;
         }
-        if (hasPrecedingAssembly(session, transferId, timestamp)
-                || hasPrecedingPending(session, transferId, timestamp)) {
+        if (hasPrecedingAssembly(session, transferId, observationOrder)
+                || hasPrecedingPending(session, transferId, observationOrder)) {
             if (inFlightTransfers + bufferedTransfers >= limits.getMaximumInFlightTransfers()) {
                 resourceLimitDrops++;
                 return null;
             }
-            session.pending.put(transferId, new PendingTransfer(timestamp, completed));
+            session.pending.put(transferId, new PendingTransfer(timestamp, observationOrder, completed));
             bufferedTransfers++;
             reorderedTransfers++;
             return null;
@@ -453,10 +463,10 @@ public final class CyphalMessageNode {
         dispatchedTransfers++;
     }
 
-    private boolean hasPrecedingAssembly(RxSession session, int transferId, long timestamp) {
+    private boolean hasPrecedingAssembly(RxSession session, int transferId, long observationOrder) {
         if (session.lastAcceptedTransferId < 0) {
             for (Assembly assembly : session.assemblies.values()) {
-                if (assembly.firstFrameNanos < timestamp) return true;
+                if (observationOrderBefore(assembly.firstFrameOrder, observationOrder)) return true;
             }
             return false;
         }
@@ -468,11 +478,11 @@ public final class CyphalMessageNode {
         return false;
     }
 
-    private boolean hasPrecedingPending(RxSession session, int transferId, long timestamp) {
+    private boolean hasPrecedingPending(RxSession session, int transferId, long observationOrder) {
         if (session.pending.isEmpty()) return false;
         if (session.lastAcceptedTransferId < 0) {
             for (PendingTransfer pending : session.pending.values()) {
-                if (pending.timestampNanos < timestamp) return true;
+                if (observationOrderBefore(pending.observationOrder, observationOrder)) return true;
             }
             return false;
         }
@@ -500,7 +510,7 @@ public final class CyphalMessageNode {
                     break;
                 }
                 PendingTransfer candidate = session.pending.get(candidateId);
-                if (hasPrecedingAssembly(session, candidateId, candidate.timestampNanos)) break;
+                if (hasPrecedingAssembly(session, candidateId, candidate.observationOrder)) break;
                 session.pending.remove(candidateId);
                 bufferedTransfers--;
                 acceptTransfer(session, candidateId, candidate.timestampNanos);
@@ -513,10 +523,10 @@ public final class CyphalMessageNode {
     private Integer nextPendingId(RxSession session) {
         if (session.lastAcceptedTransferId < 0) {
             Integer earliestId = null;
-            long earliestTimestamp = Long.MAX_VALUE;
+            long earliestOrder = Long.MAX_VALUE;
             for (Map.Entry<Integer, PendingTransfer> entry : session.pending.entrySet()) {
-                if (entry.getValue().timestampNanos < earliestTimestamp) {
-                    earliestTimestamp = entry.getValue().timestampNanos;
+                if (earliestId == null || observationOrderBefore(entry.getValue().observationOrder, earliestOrder)) {
+                    earliestOrder = entry.getValue().observationOrder;
                     earliestId = entry.getKey();
                 }
             }
@@ -538,6 +548,11 @@ public final class CyphalMessageNode {
 
     private static int transferIdDistance(int candidate, int previous) {
         return (candidate - previous) & TAIL_TRANSFER_ID;
+    }
+
+    /** Serial-number comparison, valid while retained observations span less than half the long range. */
+    private static boolean observationOrderBefore(long first, long second) {
+        return first != second && second - first > 0;
     }
 
     private RxSession getOrCreateSession(SessionKey key) {
@@ -707,9 +722,11 @@ public final class CyphalMessageNode {
 
     private static final class PendingTransfer {
         private final long timestampNanos;
+        private final long observationOrder;
         private final Delivery delivery;
-        private PendingTransfer(long timestampNanos, Delivery delivery) {
+        private PendingTransfer(long timestampNanos, long observationOrder, Delivery delivery) {
             this.timestampNanos = timestampNanos;
+            this.observationOrder = observationOrder;
             this.delivery = delivery;
         }
     }
@@ -719,15 +736,17 @@ public final class CyphalMessageNode {
         private final CanFrame.Format format;
         private final int transferId;
         private final long firstFrameNanos;
+        private final long firstFrameOrder;
 
         private long rawBytes;
         private final List<CanFrame> frames;
         private Assembly(int canIdentifier, CanFrame.Format format, int transferId,
-                         long firstFrameNanos, long rawBytes, List<CanFrame> frames) {
+                         long firstFrameNanos, long firstFrameOrder, long rawBytes, List<CanFrame> frames) {
             this.canIdentifier = canIdentifier;
             this.format = format;
             this.transferId = transferId;
             this.firstFrameNanos = firstFrameNanos;
+            this.firstFrameOrder = firstFrameOrder;
             this.rawBytes = rawBytes;
             this.frames = frames;
         }
