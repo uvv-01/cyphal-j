@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implementation verified locally and pushed to PR #21 on `implementation/step-3.6-message-pub-sub`. Hosted checks passed for head `a2edcc388a03aa4b92c31519703bd779cf836856`. The PR remains draft and is not merged.** This record does not claim full Cyphal conformance or external interoperability.
+**Integrated into `main` through PR #21. The equal-timestamp receive-ordering correction was integrated through follow-up PR #22; hosted CI for the follow-up passed.** The original implementation checks and the later follow-up checks are recorded separately in their PR histories. This record does not claim full Cyphal conformance or external interoperability.
 
 ## Objective and scope
 

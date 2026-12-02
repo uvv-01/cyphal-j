@@ -8,14 +8,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 /**
- * Message-only Cyphal/CAN v1.0 endpoint over an existing frame driver.
+ * Shared Cyphal/CAN v1.0 message and service endpoint over an existing frame driver.
  * Serialization is the caller's responsibility. The driver remains caller-owned.
  */
-public final class CyphalMessageNode {
+public final class CyphalMessageNode implements AutoCloseable {
     private static final int TAIL_START = 0x80;
     private static final int TAIL_END = 0x40;
     private static final int TAIL_TOGGLE = 0x20;
@@ -35,6 +37,12 @@ public final class CyphalMessageNode {
             new LinkedHashMap<SessionKey, RxSession>();
     private final Map<Integer, List<Consumer<CyphalMessage>>> subscribers =
             new LinkedHashMap<Integer, List<Consumer<CyphalMessage>>>();
+    // Services are handled by this same polling endpoint; a second object must never poll this driver.
+    private final Map<Integer, ServiceHandler> serviceHandlers = new LinkedHashMap<Integer, ServiceHandler>();
+    private final Map<ServiceTxKey, ServiceTxSession> serviceTxSessions = new LinkedHashMap<ServiceTxKey, ServiceTxSession>();
+    private final Map<ServicePendingKey, PendingCall> pendingCalls = new LinkedHashMap<ServicePendingKey, PendingCall>();
+    private final LinkedHashMap<ServiceRxKey, ServiceRxSession> serviceRxSessions = new LinkedHashMap<ServiceRxKey, ServiceRxSession>();
+    private final List<Runnable> serviceTasks = new ArrayList<Runnable>();
     private final List<Delivery> deferredDeliveries = new ArrayList<Delivery>();
     private final List<Delivery> callbackQueue = new ArrayList<Delivery>();
 
@@ -56,6 +64,10 @@ public final class CyphalMessageNode {
     private long callbackExceptions;
     private long ignoredFrames;
     private boolean dispatchingCallbacks;
+    private boolean closed;
+    private long serviceRequestsReceived, serviceResponsesReceived, serviceUnknownRequests, serviceStaleRequests;
+    private long serviceDuplicates, serviceUnmatchedResponses, serviceTimedOut, serviceHandlerExceptions;
+    private long serviceSendFailures, serviceMalformedFrames;
 
     public CyphalMessageNode(CanDriver driver, int localNodeId, CanFrame.Format format) {
         this(driver, localNodeId, format, System::nanoTime, CyphalMessageNodeLimits.defaults());
@@ -84,6 +96,9 @@ public final class CyphalMessageNode {
      * transfers are never retried under a reused ID.
      */
     public MessagePublishResult publishMessage(int subjectId, int priority, byte[] payload) {
+        synchronized (receiveLock) {
+            if (closed) throw new IllegalStateException("node is closed");
+        }
         if (payload == null) throw new IllegalArgumentException("payload must not be null");
         if (payload.length > limits.getMaximumTransferPayloadBytes()) {
             throw new IllegalArgumentException("payload exceeds configured maximumTransferPayloadBytes");
@@ -122,13 +137,170 @@ public final class CyphalMessageNode {
         }
     }
 
+    /**
+     * Submits one request and returns a handle for its eventual response. Requests are serialized
+     * per (server, service) session; response matching is by server, service, and echoed Transfer-ID.
+     * The driver remains caller-owned. Timeout expiry is processed by poll(), including empty polls.
+     */
+    public ServiceCall callService(int serverNodeId, int serviceId, int priority,
+                                   byte[] requestPayload, long timeoutNanos) {
+        synchronized (receiveLock) {
+            if (closed) throw new IllegalStateException("node is closed");
+        }
+        if (serverNodeId < 0 || serverNodeId > 127 || serverNodeId == localNodeId)
+            throw new IllegalArgumentException("serverNodeId must be a different node in [0, 127]");
+        if (serviceId < 0 || serviceId > 511) throw new IllegalArgumentException("serviceId must be in [0, 511]");
+        if (priority < 0 || priority > 7) throw new IllegalArgumentException("priority must be in [0, 7]");
+        if (requestPayload == null) throw new IllegalArgumentException("requestPayload must not be null");
+        if (timeoutNanos < 0) throw new IllegalArgumentException("timeoutNanos must be non-negative");
+        if (requestPayload.length > limits.getMaximumTransferPayloadBytes())
+            throw new IllegalArgumentException("request payload exceeds configured maximum");
+        CyphalCanId canId = CyphalCanId.service(priority, serviceId, serverNodeId,
+                localNodeId, CyphalCanId.ServiceRole.REQUEST);
+        ServiceTxKey txKey = new ServiceTxKey(serverNodeId, serviceId);
+        ServiceTxSession tx;
+        List<CanFrame> prebuiltZeroFrames = null;
+        synchronized (receiveLock) {
+            if (closed) throw new IllegalStateException("node is closed");
+            tx = serviceTxSessions.get(txKey);
+        }
+        if (tx == null) {
+            prebuiltZeroFrames = encodeValidatedRequestFrames(canId, requestPayload, 0);
+            synchronized (receiveLock) {
+                if (closed) throw new IllegalStateException("node is closed");
+                tx = serviceTxSessions.get(txKey);
+                if (tx == null) {
+                    if (serviceTxSessions.size() >= limits.getMaximumServiceSessions()
+                            || pendingCalls.size() >= limits.getMaximumPendingServiceRequests()) {
+                        return failedCall(0, ServiceCall.Status.CAPACITY_EXHAUSTED);
+                    }
+                    tx = new ServiceTxSession();
+                    serviceTxSessions.put(txKey, tx);
+                }
+            }
+        }
+        synchronized (tx) {
+            int tid = tx.counter.peek();
+            List<CanFrame> frames = (tid == 0 && prebuiltZeroFrames != null)
+                    ? prebuiltZeroFrames
+                    : encodeValidatedRequestFrames(canId, requestPayload, tid);
+            CompletableFuture<ServiceResponse> future = new CompletableFuture<ServiceResponse>();
+            ServicePendingKey pendingKey = new ServicePendingKey(serverNodeId, serviceId, tid);
+            PendingCall pending = new PendingCall(future, timeoutNanos);
+            synchronized (receiveLock) {
+                if (closed) throw new IllegalStateException("node is closed");
+                if (pendingCalls.size() >= limits.getMaximumPendingServiceRequests())
+                    return failedCall(tid, ServiceCall.Status.CAPACITY_EXHAUSTED);
+                if (pendingCalls.containsKey(pendingKey))
+                    return failedCall(tid, ServiceCall.Status.TRANSFER_ID_IN_USE);
+                pendingCalls.put(pendingKey, pending);
+            }
+            tx.counter.next();
+            int accepted = 0;
+            CanSendResult failure = null;
+            RuntimeException sendException = null;
+            try {
+                synchronized (transmitLock) {
+                    for (CanFrame frame : frames) {
+                        failure = driver.send(frame);
+                        if (failure != CanSendResult.SENT) break;
+                        accepted++;
+                    }
+                }
+            } catch (RuntimeException ex) {
+                sendException = ex;
+            }
+            if (sendException != null) {
+                synchronized (receiveLock) {
+                    if (pendingCalls.get(pendingKey) == pending) pendingCalls.remove(pendingKey);
+                    serviceSendFailures++;
+                    future.completeExceptionally(sendException);
+                }
+                throw sendException;
+            }
+            if (accepted < frames.size()) {
+                synchronized (receiveLock) {
+                    if (pendingCalls.get(pendingKey) == pending) pendingCalls.remove(pendingKey);
+                    serviceSendFailures++;
+                    future.completeExceptionally(new IllegalStateException("service request submission failed: " + failure));
+                }
+                return new ServiceCall(tid, frames.size(), accepted,
+                        failure == CanSendResult.DRIVER_CLOSED ? ServiceCall.Status.DRIVER_CLOSED
+                                : ServiceCall.Status.UNSUPPORTED_FRAME, future, cancellation(pendingKey, pending));
+            }
+            synchronized (receiveLock) {
+                if (pendingCalls.get(pendingKey) == pending) {
+                    pending.startedNanos = clock.getAsLong();
+                    pending.armed = true;
+                }
+            }
+            return new ServiceCall(tid, frames.size(), accepted, ServiceCall.Status.ACCEPTED,
+                    future, cancellation(pendingKey, pending));
+        }
+    }
+
+    private List<CanFrame> encodeValidatedRequestFrames(CyphalCanId canId, byte[] requestPayload, int tid) {
+        List<CanFrame> frames = CanTransferCodec.encode(canId.toCanIdentifier(), format,
+                Arrays.copyOf(requestPayload, requestPayload.length), tid);
+        if (frames.size() > limits.getMaximumFramesPerTransfer()) {
+            throw new IllegalArgumentException("encoded request exceeds configured frame limit");
+        }
+        if (CanTransferCodec.decode(frames).getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+            throw new IllegalArgumentException("encoded request including transport padding exceeds configured payload limit");
+        }
+        return frames;
+    }
+
+    /** Registers a request handler. The handler runs synchronously on the polling thread. */
+    public ServiceSubscription registerService(int serviceId, ServiceHandler handler) {
+        synchronized (receiveLock) {
+            if (closed) throw new IllegalStateException("node is closed");
+        }
+        if (serviceId < 0 || serviceId > 511) throw new IllegalArgumentException("serviceId must be in [0, 511]");
+        if (handler == null) throw new IllegalArgumentException("handler must not be null");
+        synchronized (receiveLock) {
+            if (closed) throw new IllegalStateException("node is closed");
+            if (!serviceHandlers.containsKey(serviceId) && serviceHandlers.size() >= 512)
+                throw new IllegalStateException("service handler capacity exhausted");
+            if (serviceHandlers.containsKey(serviceId)) throw new IllegalStateException("service already registered");
+            serviceHandlers.put(serviceId, handler);
+        }
+        return new ServiceSubscription(serviceId, handler);
+    }
+
+    private ServiceCall failedCall(int tid, ServiceCall.Status status) {
+        CompletableFuture<ServiceResponse> future = new CompletableFuture<ServiceResponse>();
+        future.completeExceptionally(new IllegalStateException("service request not submitted: " + status));
+        return new ServiceCall(tid, 0, 0, status, future, new ServiceCall.Cancellation() {
+            @Override public boolean runAndReport(CompletableFuture<ServiceResponse> value) { return false; }
+            @Override public void run() { }
+        });
+    }
+
+    private ServiceCall.Cancellation cancellation(final ServicePendingKey key, final PendingCall pending) {
+        return new ServiceCall.Cancellation() {
+            @Override public boolean runAndReport(CompletableFuture<ServiceResponse> future) {
+                synchronized (receiveLock) {
+                    if (pendingCalls.get(key) != pending) return false;
+                    pendingCalls.remove(key);
+                    return future.cancel(false);
+                }
+            }
+            @Override public void run() { runAndReport(pending.future); }
+        };
+    }
+
     /** Registers a subject listener. Closing the handle prevents future dispatches. */
     public Subscription subscribe(int subjectId, Consumer<CyphalMessage> listener) {
+        synchronized (receiveLock) {
+            if (closed) throw new IllegalStateException("node is closed");
+        }
         if (subjectId < 0 || subjectId > 8191) {
             throw new IllegalArgumentException("subjectId must be in [0, 8191]");
         }
         if (listener == null) throw new IllegalArgumentException("listener must not be null");
         synchronized (receiveLock) {
+            if (closed) throw new IllegalStateException("node is closed");
             List<Consumer<CyphalMessage>> list = subscribers.get(subjectId);
             if (list == null) {
                 list = new ArrayList<Consumer<CyphalMessage>>();
@@ -147,12 +319,14 @@ public final class CyphalMessageNode {
     public boolean poll() {
         synchronized (pollLock) {
             synchronized (receiveLock) {
-                if (dispatchingCallbacks) return false;
+                if (closed || dispatchingCallbacks) return false;
             }
             Optional<CanFrame> next = driver.poll();
             long now = clock.getAsLong();
             List<Delivery> deliveries = new ArrayList<Delivery>();
+            List<Runnable> serviceDispatches;
             synchronized (receiveLock) {
+                if (closed) return false;
                 if (hasClockValue && now - lastClockValue < 0) {
                     throw new IllegalStateException("clock moved backwards");
                 }
@@ -164,16 +338,45 @@ public final class CyphalMessageNode {
                     observationOrder = ++receiveObservationOrder;
                 }
                 pruneExpired(now);
+                pruneServiceState(now);
                 if (next.isPresent()) {
                     Delivery delivery = acceptFrame(next.get(), now, observationOrder);
                     if (delivery != null) deliveries.add(delivery);
                 }
                 releaseUnblockedTransfers();
+                releaseServiceTransfers();
                 deliveries.addAll(deferredDeliveries);
                 deferredDeliveries.clear();
+                serviceDispatches = new ArrayList<Runnable>(serviceTasks);
+                serviceTasks.clear();
             }
             dispatchAll(deliveries);
+            dispatchServiceTasks(serviceDispatches);
             return next.isPresent();
+        }
+    }
+
+    /**
+     * Closes this endpoint idempotently without closing the caller-owned driver.
+     * Pending service calls fail with {@link IllegalStateException}, and in-flight
+     * or held receive state is cleared.
+     */
+    @Override
+    public void close() {
+        synchronized (receiveLock) {
+            if (closed) return;
+            closed = true;
+            for (PendingCall pending : pendingCalls.values()) {
+                pending.future.completeExceptionally(new IllegalStateException("node closed"));
+            }
+            pendingCalls.clear();
+            rxSessions.clear();
+            serviceRxSessions.clear();
+            deferredDeliveries.clear();
+            serviceTasks.clear();
+            callbackQueue.clear();
+            inFlightTransfers = 0;
+            bufferedTransfers = 0;
         }
     }
     /** Polls until the driver has no immediately available frame; returns consumed frame count. */
@@ -189,7 +392,10 @@ public final class CyphalMessageNode {
                     malformedFrames, duplicateTransfers, staleTransfers, reorderedTransfers,
                     timedOutTransfers,
                     evictedReceiveStates, resourceLimitDrops, callbackExceptions, ignoredFrames,
-                    rxSessions.size(), inFlightTransfers, bufferedTransfers);
+                    rxSessions.size() + serviceRxSessions.size(), inFlightTransfers, bufferedTransfers,
+                    pendingCalls.size(), serviceRequestsReceived, serviceResponsesReceived,
+                    serviceUnknownRequests, serviceDuplicates, serviceStaleRequests, serviceUnmatchedResponses,
+                    serviceTimedOut, serviceHandlerExceptions, serviceSendFailures, serviceMalformedFrames);
         }
     }
 
@@ -202,7 +408,7 @@ public final class CyphalMessageNode {
             return null;
         }
         if (id.getKind() != CyphalCanId.Kind.MESSAGE) {
-            synchronized (receiveLock) { ignoredFrames++; }
+            acceptServiceFrame(frame, id, now, observationOrder);
             return null;
         }
         byte[] data = frame.getData();
@@ -278,7 +484,7 @@ public final class CyphalMessageNode {
                 }
                 discardAssembly(session, id.getPriority());
                 if (inFlightTransfers + bufferedTransfers >= limits.getMaximumInFlightTransfers()) {
-                    evictOldestAssembly();
+                    evictOldestInFlightAssembly();
                     if (inFlightTransfers + bufferedTransfers >= limits.getMaximumInFlightTransfers()) {
                         resourceLimitDrops++;
                         touch(key, session);
@@ -353,6 +559,322 @@ public final class CyphalMessageNode {
                     new ArrayList<Consumer<CyphalMessage>>(listeners));
             touch(key, session);
             return delivery;
+        }
+    }
+
+    private void acceptServiceFrame(CanFrame frame, CyphalCanId id, long now, long observationOrder) {
+        synchronized (receiveLock) {
+            if (id.getDestinationNodeId() != localNodeId
+                    || id.getSourceNodeIdOrPseudoId() == localNodeId) {
+                ignoredFrames++;
+                return;
+            }
+            byte[] data = frame.getData();
+            if (data.length < 1) { malformedFrames++; serviceMalformedFrames++; return; }
+            int tail = data[data.length - 1] & 0xFF;
+            boolean start = (tail & TAIL_START) != 0, end = (tail & TAIL_END) != 0;
+            boolean toggle = (tail & TAIL_TOGGLE) != 0;
+            int tid = tail & TAIL_TRANSFER_ID;
+            int mtu = frame.getFormat() == CanFrame.Format.CLASSIC ? 8 : 64;
+            ServiceRxKey key = new ServiceRxKey(id.getSourceNodeIdOrPseudoId(), id.getServiceId(), id.getServiceRole());
+            ServiceRxSession session = serviceRxSessions.get(key);
+            if (session != null) {
+                serviceRxSessions.remove(key);
+                serviceRxSessions.put(key, session);
+            }
+            if (start && end) {
+                if (!toggle) { malformedFrames++; serviceMalformedFrames++; return; }
+                if (session != null && session.assemblies.remove(id.getPriority()) != null) inFlightTransfers--;
+                try {
+                    CanTransferCodec.Transfer transfer = CanTransferCodec.decode(Collections.singletonList(frame));
+                    if (transfer.getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+                        resourceLimitDrops++;
+                        return;
+                    }
+                    processServiceTransfer(key, id, session, tid, transfer.getPayload(), now, observationOrder);
+                } catch (IllegalArgumentException ex) {
+                    malformedFrames++; serviceMalformedFrames++;
+                } finally {
+                    cleanupEmptyResponseSession(key, id, session);
+                }
+                return;
+            }
+            if (start) {
+                if (!toggle || data.length != mtu) {
+                    if (session != null && session.assemblies.remove(id.getPriority()) != null) inFlightTransfers--;
+                    cleanupEmptyResponseSession(key, id, session);
+                    malformedFrames++; serviceMalformedFrames++; return;
+                }
+                if (id.getServiceRole() == CyphalCanId.ServiceRole.REQUEST
+                        && isDuplicateServiceStart(session, tid, now)) {
+                    serviceDuplicates++;
+                    return;
+                }
+                if (limits.getMaximumFramesPerTransfer() < 2) {
+                    cleanupEmptyResponseSession(key, id, session);
+                    resourceLimitDrops++;
+                    return;
+                }
+                session = getOrCreateServiceSession(key);
+                if (session == null) { resourceLimitDrops++; return; }
+                if (session.assemblies.containsKey(id.getPriority())) {
+                    session.assemblies.remove(id.getPriority()); inFlightTransfers--;
+                }
+                if (inFlightTransfers + bufferedTransfers >= limits.getMaximumInFlightTransfers()) {
+                    evictOldestInFlightAssembly();
+                    if (inFlightTransfers + bufferedTransfers >= limits.getMaximumInFlightTransfers()) {
+                        cleanupEmptyResponseSession(key, id, session);
+                        resourceLimitDrops++; return;
+                    }
+                }
+                List<CanFrame> frames = new ArrayList<CanFrame>(); frames.add(frame);
+                session.assemblies.put(id.getPriority(), new ServiceAssembly(tid, now, observationOrder,
+                        frame.getIdentifier(), frame.getFormat(), data.length - 1, frames));
+                inFlightTransfers++;
+                return;
+            }
+            if (session == null) { malformedFrames++; serviceMalformedFrames++; return; }
+            ServiceAssembly assembly = session.assemblies.get(id.getPriority());
+            if (assembly == null || assembly.transferId != tid || assembly.identifier != frame.getIdentifier()
+                    || assembly.format != frame.getFormat() || toggle != ((assembly.frames.size() & 1) == 0)
+                    || data.length > mtu || (!end && data.length != mtu)) {
+                if (assembly != null) { session.assemblies.remove(id.getPriority()); inFlightTransfers--; }
+                cleanupEmptyResponseSession(key, id, session);
+                malformedFrames++; serviceMalformedFrames++; return;
+            }
+            long rawLimit = (long) limits.getMaximumTransferPayloadBytes() + 66L;
+            if (assembly.frames.size() >= limits.getMaximumFramesPerTransfer()
+                    || assembly.rawBytes + data.length - 1 > rawLimit) {
+                session.assemblies.remove(id.getPriority()); inFlightTransfers--;
+                cleanupEmptyResponseSession(key, id, session);
+                resourceLimitDrops++; return;
+            }
+            assembly.frames.add(frame); assembly.rawBytes += data.length - 1;
+            if (!end) return;
+            session.assemblies.remove(id.getPriority()); inFlightTransfers--;
+            try {
+                CanTransferCodec.Transfer transfer = CanTransferCodec.decode(assembly.frames);
+                if (transfer.getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+                    resourceLimitDrops++; return;
+                }
+                processServiceTransfer(key, id, session, tid, transfer.getPayload(),
+                        assembly.firstNanos, assembly.firstOrder);
+            } catch (IllegalArgumentException ex) {
+                malformedFrames++; serviceMalformedFrames++;
+            } finally {
+                cleanupEmptyResponseSession(key, id, session);
+            }
+        }
+    }
+
+    private boolean isDuplicateServiceStart(ServiceRxSession session, int transferId, long timestamp) {
+        if (session == null) return false;
+        if (session.pending.containsKey(transferId)) return true;
+        return session.lastTransferId == transferId
+                && !elapsedMoreThan(timestamp, session.lastTimestamp, limits.getTransferIdTimeoutNanos());
+    }
+
+    private void cleanupEmptyResponseSession(ServiceRxKey key, CyphalCanId id, ServiceRxSession session) {
+        if (id.getServiceRole() == CyphalCanId.ServiceRole.RESPONSE && session != null
+                && session.lastTransferId < 0 && session.assemblies.isEmpty() && session.pending.isEmpty()) {
+            serviceRxSessions.remove(key);
+        }
+    }
+
+    private ServiceRxSession getOrCreateServiceSession(ServiceRxKey key) {
+        ServiceRxSession value = serviceRxSessions.get(key);
+        if (value != null) { serviceRxSessions.remove(key); serviceRxSessions.put(key, value); return value; }
+        if (serviceRxSessions.size() >= limits.getMaximumReceiveSessions()) {
+            Iterator<Map.Entry<ServiceRxKey, ServiceRxSession>> it = serviceRxSessions.entrySet().iterator();
+            if (it.hasNext()) {
+                ServiceRxSession evicted = it.next().getValue();
+                inFlightTransfers -= evicted.assemblies.size();
+                bufferedTransfers -= evicted.pending.size();
+                it.remove(); evictedReceiveStates++;
+            }
+        }
+        value = new ServiceRxSession(); serviceRxSessions.put(key, value); return value;
+    }
+
+    private void processServiceTransfer(ServiceRxKey key, CyphalCanId id, ServiceRxSession session,
+                                        int tid, byte[] payload, long timestamp, long observationOrder) {
+        if (id.getServiceRole() == CyphalCanId.ServiceRole.RESPONSE) {
+            serviceResponsesReceived++;
+            ServicePendingKey pendingKey = new ServicePendingKey(id.getSourceNodeIdOrPseudoId(), id.getServiceId(), tid);
+            PendingCall pending = pendingCalls.remove(pendingKey);
+            if (pending == null) { serviceUnmatchedResponses++; return; }
+            final ServiceResponse response = new ServiceResponse(id.getSourceNodeIdOrPseudoId(),
+                    id.getServiceId(), id.getPriority(), tid, timestamp, payload);
+            serviceTasks.add(new Runnable() { @Override public void run() { pending.future.complete(response); } });
+            return;
+        }
+        if (session == null) session = getOrCreateServiceSession(key);
+        if (session == null) { resourceLimitDrops++; return; }
+        if (session.pending.containsKey(tid)) { serviceDuplicates++; return; }
+        ServiceTransfer transfer = new ServiceTransfer(id.getSourceNodeIdOrPseudoId(), id.getServiceId(),
+                id.getPriority(), tid, timestamp, observationOrder, payload);
+        boolean preceding = false;
+        if (session.lastTransferId < 0) {
+            for (ServiceAssembly a : session.assemblies.values()) if (observationOrderBefore(a.firstOrder, observationOrder)) preceding = true;
+            for (ServiceTransfer p : session.pending.values()) if (observationOrderBefore(p.observationOrder, observationOrder)) preceding = true;
+        } else {
+            int candidateDistance = transferIdDistance(tid, session.lastTransferId);
+            for (ServiceAssembly a : session.assemblies.values()) {
+                int distance = transferIdDistance(a.transferId, session.lastTransferId);
+                if (distance > 0 && distance < candidateDistance && candidateDistance < 16) preceding = true;
+            }
+            for (ServiceTransfer p : session.pending.values()) {
+                int distance = transferIdDistance(p.transferId, session.lastTransferId);
+                if (distance > 0 && distance < candidateDistance && candidateDistance < 16) preceding = true;
+            }
+        }
+        if (preceding) {
+            if (inFlightTransfers + bufferedTransfers >= limits.getMaximumInFlightTransfers()) { resourceLimitDrops++; return; }
+            session.pending.put(tid, transfer); bufferedTransfers++; return;
+        }
+        if (session.lastTransferId >= 0 && !elapsedMoreThan(timestamp, session.lastTimestamp,
+                limits.getTransferIdTimeoutNanos())) {
+            int distance = transferIdDistance(tid, session.lastTransferId);
+            if (distance == 0) { serviceDuplicates++; return; }
+            if (distance >= 16) { serviceStaleRequests++; return; }
+        }
+        acceptServiceRequest(session, transfer);
+    }
+
+    private void acceptServiceRequest(ServiceRxSession session, ServiceTransfer transfer) {
+        long previousTimestamp = session.lastTimestamp;
+        boolean hadPrevious = session.lastTransferId >= 0;
+        session.lastTransferId = transfer.transferId;
+        session.lastTimestamp = hadPrevious && transfer.timestampNanos < previousTimestamp
+                ? previousTimestamp : transfer.timestampNanos;
+        serviceRequestsReceived++;
+        serviceTasks.add(new Runnable() {
+            @Override public void run() { dispatchServiceRequest(transfer); }
+        });
+    }
+
+    private void releaseServiceTransfers() {
+        for (ServiceRxSession session : serviceRxSessions.values()) {
+            boolean released;
+            do {
+                released = false;
+                if (session.pending.isEmpty()) break;
+                ServiceTransfer candidate = null;
+                if (session.lastTransferId < 0) {
+                    for (ServiceTransfer value : session.pending.values())
+                        if (candidate == null || observationOrderBefore(value.observationOrder, candidate.observationOrder)) candidate = value;
+                } else {
+                    for (ServiceTransfer value : session.pending.values()) {
+                        int d = transferIdDistance(value.transferId, session.lastTransferId);
+                        if (d > 0 && d < 16 && (candidate == null || d < transferIdDistance(candidate.transferId, session.lastTransferId))) candidate = value;
+                    }
+                }
+                if (candidate == null) {
+                    if (session.lastTransferId >= 0) {
+                        for (Integer staleId : new ArrayList<Integer>(session.pending.keySet())) {
+                            session.pending.remove(staleId);
+                            bufferedTransfers--;
+                            serviceStaleRequests++;
+                        }
+                    }
+                    break;
+                }
+                for (ServiceAssembly a : session.assemblies.values()) {
+                    if (session.lastTransferId < 0 && observationOrderBefore(a.firstOrder, candidate.observationOrder)) { candidate = null; break; }
+                    if (session.lastTransferId >= 0) {
+                        int d = transferIdDistance(a.transferId, session.lastTransferId);
+                        if (d > 0 && d < transferIdDistance(candidate.transferId, session.lastTransferId)) { candidate = null; break; }
+                    }
+                }
+                if (candidate != null) {
+                    session.pending.remove(candidate.transferId);
+                    bufferedTransfers--;
+                    acceptServiceRequest(session, candidate);
+                    released = true;
+                }
+            } while (released);
+        }
+    }
+
+    private void dispatchServiceRequest(ServiceTransfer transfer) {
+        ServiceHandler handler;
+        synchronized (receiveLock) {
+            if (closed) return;
+            handler = serviceHandlers.get(transfer.serviceId);
+        }
+        if (handler == null) { synchronized (receiveLock) { serviceUnknownRequests++; } return; }
+        byte[] response;
+        try {
+            response = handler.handle(new ServiceRequest(transfer.clientNodeId, transfer.serviceId,
+                    transfer.priority, transfer.transferId, transfer.timestampNanos, transfer.payload));
+            if (response == null) throw new IllegalArgumentException("service handler returned null response");
+            if (response.length > limits.getMaximumTransferPayloadBytes())
+                throw new IllegalArgumentException("service response exceeds configured payload maximum");
+        } catch (Exception ex) {
+            synchronized (receiveLock) { serviceHandlerExceptions++; }
+            return;
+        }
+        CyphalCanId canId = CyphalCanId.service(transfer.priority, transfer.serviceId,
+                transfer.clientNodeId, localNodeId, CyphalCanId.ServiceRole.RESPONSE);
+        List<CanFrame> frames;
+        try {
+            frames = CanTransferCodec.encode(canId.toCanIdentifier(), format, response, transfer.transferId);
+            if (frames.size() > limits.getMaximumFramesPerTransfer()
+                    || CanTransferCodec.decode(frames).getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+                synchronized (receiveLock) { resourceLimitDrops++; }
+                return;
+            }
+        } catch (IllegalArgumentException ex) { synchronized (receiveLock) { serviceHandlerExceptions++; } return; }
+        try {
+            synchronized (transmitLock) {
+                for (CanFrame frame : frames) {
+                    if (driver.send(frame) != CanSendResult.SENT) {
+                        synchronized (receiveLock) { serviceSendFailures++; }
+                        return;
+                    }
+                }
+            }
+        } catch (RuntimeException ex) {
+            synchronized (receiveLock) { serviceSendFailures++; }
+        }
+    }
+
+    private void dispatchServiceTasks(List<Runnable> tasks) {
+        for (Runnable task : tasks) {
+            synchronized (receiveLock) {
+                if (closed) return;
+                dispatchingCallbacks = true;
+            }
+            try { task.run(); }
+            catch (RuntimeException ex) { synchronized (receiveLock) { callbackExceptions++; } }
+            finally { synchronized (receiveLock) { dispatchingCallbacks = false; } }
+        }
+    }
+
+    private void pruneServiceState(long now) {
+        Iterator<Map.Entry<ServiceRxKey, ServiceRxSession>> it = serviceRxSessions.entrySet().iterator();
+        while (it.hasNext()) {
+            ServiceRxSession s = it.next().getValue();
+            Iterator<Map.Entry<Integer, ServiceAssembly>> assemblies = s.assemblies.entrySet().iterator();
+            while (assemblies.hasNext()) {
+                ServiceAssembly a = assemblies.next().getValue();
+                if (elapsedMoreThan(now, a.firstNanos, limits.getIncompleteTransferTimeoutNanos())) {
+                    assemblies.remove(); inFlightTransfers--; timedOutTransfers++;
+                }
+            }
+            if (s.lastTransferId >= 0 && elapsedMoreThan(now, s.lastTimestamp, limits.getTransferIdTimeoutNanos()))
+                s.lastTransferId = -1;
+            if (s.lastTransferId < 0 && s.assemblies.isEmpty() && s.pending.isEmpty()) it.remove();
+        }
+        Iterator<Map.Entry<ServicePendingKey, PendingCall>> pending = pendingCalls.entrySet().iterator();
+        while (pending.hasNext()) {
+            Map.Entry<ServicePendingKey, PendingCall> e = pending.next();
+            PendingCall call = e.getValue();
+            if (call.armed && elapsedMoreThan(now, call.startedNanos, call.timeoutNanos)) {
+                final CompletableFuture<ServiceResponse> future = call.future;
+                pending.remove(); serviceTimedOut++;
+                serviceTasks.add(new Runnable() { @Override public void run() { future.completeExceptionally(new TimeoutException("service response timed out")); } });
+            }
         }
     }
 
@@ -582,27 +1104,75 @@ public final class CyphalMessageNode {
         if (session.assemblies.remove(priority) != null) inFlightTransfers--;
     }
 
-    private void evictOldestAssembly() {
-        SessionKey oldestKey = null;
-        RxSession oldestSession = null;
-        int oldestPriority = -1;
+    private void evictOldestInFlightAssembly() {
+        SessionKey oldestMsgKey = null;
+        RxSession oldestMsgSession = null;
+        int oldestMsgPriority = -1;
+        ServiceRxKey oldestSvcKey = null;
+        ServiceRxSession oldestSvcSession = null;
+        int oldestSvcPriority = -1;
         long oldestAge = -1;
+        long oldestOrder = 0;
+
         for (Map.Entry<SessionKey, RxSession> entry : rxSessions.entrySet()) {
             for (Map.Entry<Integer, Assembly> slot : entry.getValue().assemblies.entrySet()) {
                 long age = lastClockValue - slot.getValue().firstFrameNanos;
-                if (age > oldestAge) {
+                long order = slot.getValue().firstFrameOrder;
+                if (isOlderCandidate(age, order, oldestAge, oldestOrder,
+                        oldestMsgSession != null || oldestSvcSession != null)) {
                     oldestAge = age;
-                    oldestKey = entry.getKey();
-                    oldestSession = entry.getValue();
-                    oldestPriority = slot.getKey();
+                    oldestOrder = order;
+                    oldestMsgKey = entry.getKey();
+                    oldestMsgSession = entry.getValue();
+                    oldestMsgPriority = slot.getKey();
+                    oldestSvcSession = null;
                 }
             }
         }
-        if (oldestSession != null) {
-            discardAssembly(oldestSession, oldestPriority);
-            touch(oldestKey, oldestSession);
+        for (Map.Entry<ServiceRxKey, ServiceRxSession> entry : serviceRxSessions.entrySet()) {
+            for (Map.Entry<Integer, ServiceAssembly> slot : entry.getValue().assemblies.entrySet()) {
+                long age = lastClockValue - slot.getValue().firstNanos;
+                long order = slot.getValue().firstOrder;
+                if (isOlderCandidate(age, order, oldestAge, oldestOrder,
+                        oldestMsgSession != null || oldestSvcSession != null)) {
+                    oldestAge = age;
+                    oldestOrder = order;
+                    oldestSvcKey = entry.getKey();
+                    oldestSvcSession = entry.getValue();
+                    oldestSvcPriority = slot.getKey();
+                    oldestMsgSession = null;
+                }
+            }
+        }
+        if (oldestMsgSession != null) {
+            discardAssembly(oldestMsgSession, oldestMsgPriority);
+            touch(oldestMsgKey, oldestMsgSession);
+            evictedReceiveStates++;
+        } else if (oldestSvcSession != null) {
+            if (oldestSvcSession.assemblies.remove(oldestSvcPriority) != null) {
+                inFlightTransfers--;
+            }
+            if (oldestSvcKey.role == CyphalCanId.ServiceRole.RESPONSE
+                    && oldestSvcSession.lastTransferId < 0
+                    && oldestSvcSession.assemblies.isEmpty()
+                    && oldestSvcSession.pending.isEmpty()) {
+                serviceRxSessions.remove(oldestSvcKey);
+            } else {
+                touchServiceSession(oldestSvcKey, oldestSvcSession);
+            }
             evictedReceiveStates++;
         }
+    }
+
+    private static boolean isOlderCandidate(long age, long order, long oldestAge, long oldestOrder, boolean hasOldest) {
+        if (!hasOldest) return true;
+        if (age != oldestAge) return age > oldestAge;
+        return observationOrderBefore(order, oldestOrder);
+    }
+
+    private void touchServiceSession(ServiceRxKey key, ServiceRxSession session) {
+        serviceRxSessions.remove(key);
+        serviceRxSessions.put(key, session);
     }
 
     private void pruneExpired(long now) {
@@ -693,8 +1263,77 @@ public final class CyphalMessageNode {
         }
     }
 
+    /** Idempotent registration handle for a service request handler. */
+    public final class ServiceSubscription implements AutoCloseable {
+        private final int serviceId;
+        private final ServiceHandler handler;
+        private boolean closed;
+        private ServiceSubscription(int serviceId, ServiceHandler handler) { this.serviceId = serviceId; this.handler = handler; }
+        @Override public void close() {
+            synchronized (receiveLock) {
+                if (!closed) { closed = true; if (serviceHandlers.get(serviceId) == handler) serviceHandlers.remove(serviceId); }
+            }
+        }
+    }
+
     private static final class TxSession {
         private final TransferIdCounter counter = new TransferIdCounter();
+    }
+
+    private static final class ServiceTxKey {
+        private final int server, service;
+        private ServiceTxKey(int server, int service) { this.server = server; this.service = service; }
+        @Override public boolean equals(Object o) { return o instanceof ServiceTxKey && server == ((ServiceTxKey)o).server && service == ((ServiceTxKey)o).service; }
+        @Override public int hashCode() { return server * 521 + service; }
+    }
+    private static final class ServiceTxSession { private final TransferIdCounter counter = new TransferIdCounter(); }
+    private static final class ServicePendingKey {
+        private final int server, service, tid;
+        private ServicePendingKey(int server, int service, int tid) { this.server = server; this.service = service; this.tid = tid; }
+        @Override public boolean equals(Object o) { if (!(o instanceof ServicePendingKey)) return false; ServicePendingKey k=(ServicePendingKey)o; return server==k.server&&service==k.service&&tid==k.tid; }
+        @Override public int hashCode() { return (server * 521 + service) * 31 + tid; }
+    }
+    private static final class PendingCall {
+        private final CompletableFuture<ServiceResponse> future;
+        private final long timeoutNanos;
+        private long startedNanos;
+        private boolean armed;
+        private PendingCall(CompletableFuture<ServiceResponse> future, long timeoutNanos) {
+            this.future = future;
+            this.timeoutNanos = timeoutNanos;
+        }
+    }
+    private static final class ServiceRxKey {
+        private final int source, service;
+        private final CyphalCanId.ServiceRole role;
+        private ServiceRxKey(int source, int service, CyphalCanId.ServiceRole role) { this.source=source; this.service=service; this.role=role; }
+        @Override public boolean equals(Object o) { if (!(o instanceof ServiceRxKey)) return false; ServiceRxKey k=(ServiceRxKey)o; return source==k.source&&service==k.service&&role==k.role; }
+        @Override public int hashCode() { return (source * 521 + service) * 31 + role.hashCode(); }
+    }
+    private static final class ServiceRxSession {
+        private final Map<Integer, ServiceAssembly> assemblies = new LinkedHashMap<Integer, ServiceAssembly>();
+        private final Map<Integer, ServiceTransfer> pending = new LinkedHashMap<Integer, ServiceTransfer>();
+        private int lastTransferId = -1;
+        private long lastTimestamp;
+    }
+    private static final class ServiceAssembly {
+        private final int transferId, identifier;
+        private final CanFrame.Format format;
+        private final long firstNanos, firstOrder;
+        private long rawBytes;
+        private final List<CanFrame> frames;
+        private ServiceAssembly(int tid, long nanos, long order, int identifier, CanFrame.Format format, long rawBytes, List<CanFrame> frames) {
+            this.transferId=tid; this.firstNanos=nanos; this.firstOrder=order; this.identifier=identifier; this.format=format; this.rawBytes=rawBytes; this.frames=frames;
+        }
+    }
+    private static final class ServiceTransfer {
+        private final int clientNodeId, serviceId, priority, transferId;
+        private final long timestampNanos, observationOrder;
+        private final byte[] payload;
+        private ServiceTransfer(int client, int service, int priority, int tid, long timestamp, long order, byte[] payload) {
+            this.clientNodeId=client; this.serviceId=service; this.priority=priority; this.transferId=tid;
+            this.timestampNanos=timestamp; this.observationOrder=order; this.payload=Arrays.copyOf(payload,payload.length);
+        }
     }
 
     private static final class SessionKey {

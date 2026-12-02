@@ -16,6 +16,10 @@ public final class CyphalMessageNodeStatistics {
     private final int activeReceiveSessions;
     private final int inFlightTransfers;
     private final int bufferedTransfers;
+    private final int pendingServiceRequests;
+    private final long serviceRequestsReceived, serviceResponsesReceived, serviceUnknownRequests;
+    private final long serviceDuplicates, serviceStaleRequests, serviceUnmatchedResponses, serviceTimedOut;
+    private final long serviceHandlerExceptions, serviceSendFailures, serviceMalformedFrames;
 
     CyphalMessageNodeStatistics(long receivedFrames, long dispatchedTransfers,
                                 long malformedFrames, long duplicateTransfers, long staleTransfers,
@@ -23,7 +27,12 @@ public final class CyphalMessageNodeStatistics {
                                 long timedOutTransfers, long evictedReceiveStates,
                                 long resourceLimitDrops, long callbackExceptions,
                                 long ignoredFrames, int activeReceiveSessions,
-                                int inFlightTransfers, int bufferedTransfers) {
+                                int inFlightTransfers, int bufferedTransfers,
+                                int pendingServiceRequests, long serviceRequestsReceived,
+                                long serviceResponsesReceived, long serviceUnknownRequests,
+                                long serviceDuplicates, long serviceStaleRequests, long serviceUnmatchedResponses,
+                                long serviceTimedOut, long serviceHandlerExceptions,
+                                long serviceSendFailures, long serviceMalformedFrames) {
         this.receivedFrames = receivedFrames;
         this.dispatchedTransfers = dispatchedTransfers;
         this.malformedFrames = malformedFrames;
@@ -38,6 +47,17 @@ public final class CyphalMessageNodeStatistics {
         this.activeReceiveSessions = activeReceiveSessions;
         this.inFlightTransfers = inFlightTransfers;
         this.bufferedTransfers = bufferedTransfers;
+        this.pendingServiceRequests = pendingServiceRequests;
+        this.serviceRequestsReceived = serviceRequestsReceived;
+        this.serviceResponsesReceived = serviceResponsesReceived;
+        this.serviceUnknownRequests = serviceUnknownRequests;
+        this.serviceDuplicates = serviceDuplicates;
+        this.serviceStaleRequests = serviceStaleRequests;
+        this.serviceUnmatchedResponses = serviceUnmatchedResponses;
+        this.serviceTimedOut = serviceTimedOut;
+        this.serviceHandlerExceptions = serviceHandlerExceptions;
+        this.serviceSendFailures = serviceSendFailures;
+        this.serviceMalformedFrames = serviceMalformedFrames;
     }
 
     public long getReceivedFrames() { return receivedFrames; }
@@ -55,4 +75,15 @@ public final class CyphalMessageNodeStatistics {
     public int getActiveReceiveSessions() { return activeReceiveSessions; }
     public int getInFlightTransfers() { return inFlightTransfers; }
     public int getBufferedTransfers() { return bufferedTransfers; }
+    public int getPendingServiceRequests() { return pendingServiceRequests; }
+    public long getServiceRequestsReceived() { return serviceRequestsReceived; }
+    public long getServiceResponsesReceived() { return serviceResponsesReceived; }
+    public long getServiceUnknownRequests() { return serviceUnknownRequests; }
+    public long getServiceDuplicates() { return serviceDuplicates; }
+    public long getServiceStaleRequests() { return serviceStaleRequests; }
+    public long getServiceUnmatchedResponses() { return serviceUnmatchedResponses; }
+    public long getServiceTimedOut() { return serviceTimedOut; }
+    public long getServiceHandlerExceptions() { return serviceHandlerExceptions; }
+    public long getServiceSendFailures() { return serviceSendFailures; }
+    public long getServiceMalformedFrames() { return serviceMalformedFrames; }
 }
