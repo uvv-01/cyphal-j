@@ -185,6 +185,30 @@ class CyphalMessageNodeTest {
     }
 
     @Test
+    void initialSessionOrdersTransfersWhenReceiveTimestampsAreEqual() {
+        TestDriver driver = new TestDriver(-1);
+        AtomicLong now = new AtomicLong(0);
+        CyphalMessageNode node = node(driver, now);
+        List<CyphalMessage> received = new ArrayList<CyphalMessage>();
+        node.subscribe(SUBJECT_A, received::add);
+
+        List<CanFrame> earlier = encode(SUBJECT_A, SOURCE, 6, 0, sequence(30));
+        List<CanFrame> later = encode(SUBJECT_A, SOURCE, 1, 1, sequence(31));
+        driver.enqueue(earlier.get(0));
+        assertEquals(1, node.pollAvailable());
+
+        inject(node, driver, later);
+        assertTrue(received.isEmpty(), "the later transfer must wait for the observed earlier assembly");
+        assertEquals(1, node.getStatistics().getBufferedTransfers());
+
+        for (int i = 1; i < earlier.size(); i++) driver.enqueue(earlier.get(i));
+        node.pollAvailable();
+
+        assertEquals(Arrays.asList(0, 1), transferIds(received));
+        assertEquals(0, node.getStatistics().getBufferedTransfers());
+    }
+
+    @Test
     void laterTransferIsReleasedWhenEarlierAssemblyTimesOut() {
         TestDriver driver = new TestDriver(-1);
         AtomicLong now = new AtomicLong(0);
