@@ -59,9 +59,6 @@ public final class CanTransferCodec {
             boolean first = frameIndex == 0;
             boolean last = frameIndex == frameCount - 1;
             int frameDataLength = chunkLength + 1;
-            if (last && format == CanFrame.Format.FD) {
-                frameDataLength = nextFdLength(frameDataLength);
-            }
             byte[] data = new byte[frameDataLength];
             System.arraycopy(stream, offset, data, 0, chunkLength);
             int tail = (first ? TAIL_START : 0)
@@ -77,8 +74,13 @@ public final class CanTransferCodec {
 
     /**
      * Reassembles a complete transfer. For multi-frame transfers the returned
-     * payload excludes the two CRC bytes but retains transport padding; DSDL
-     * deserializers are expected to tolerate trailing zero padding.
+     * payload excludes the two CRC bytes but retains CRC-covered trailing zero
+     * padding; DSDL deserializers are expected to tolerate that padding.
+     *
+     * <p>For CAN FD, the encoder chooses padding before the CRC so the final
+     * frame's data field has an exact legal DLC. The decoder rejects an
+     * impossible/nonconforming final DLC rather than guessing whether bytes
+     * after the CRC are transport padding.</p>
      */
     public static Transfer decode(List<CanFrame> frames) {
         if (frames == null || frames.isEmpty()) {
@@ -136,6 +138,9 @@ public final class CanTransferCodec {
                 }
                 if (!lastFrame && data.length != mtu) {
                     throw new IllegalArgumentException("non-final multi-frame must fill transport MTU");
+                }
+                if (lastFrame && format == CanFrame.Format.FD && !isFdLength(data.length)) {
+                    throw new IllegalArgumentException("final CAN FD frame has an illegal data length");
                 }
             }
             stream.write(data, 0, data.length - 1);
