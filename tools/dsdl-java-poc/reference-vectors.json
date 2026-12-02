@@ -80,5 +80,15 @@
       "tail": 3
     },
     "hex": "05d3fa150bad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b0141d80e009f0ea4804e059d1480400000000460024495a03"
+  },
+  "TaggedUnion": {
+    "values": {
+      "nested_leaf": {
+        "level": 19,
+        "delta": -42,
+        "samples": [5, 2]
+      }
+    },
+    "hex": "04d3fa15"
   }
 }

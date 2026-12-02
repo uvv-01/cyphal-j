@@ -90,7 +90,7 @@ class GeneratorPocTests(unittest.TestCase):
         types = {item.type_name: item for item in load_types(DEFAULT_DSDL)}
         self.assertEqual(
             set(types),
-            {"FixedPrimitives", "NonAligned", "FixedArrays", "VariableArrays", "NestedLeaf", "NestedComposite"},
+            {"FixedPrimitives", "NonAligned", "FixedArrays", "VariableArrays", "NestedLeaf", "NestedComposite", "TaggedUnion"},
         )
         self.assertTrue(
             all(
@@ -98,6 +98,11 @@ class GeneratorPocTests(unittest.TestCase):
                 for item in types.values()
             )
         )
+        tagged_union = types["TaggedUnion"]
+        self.assertTrue(tagged_union.is_union)
+        self.assertEqual(tagged_union.tag_bit_length, 8)
+        self.assertEqual(tagged_union.min_serialized_size, 2)
+        self.assertEqual(tagged_union.max_serialized_size, 5)
         nested_composite = types["NestedComposite"]
         self.assertTrue(nested_composite.has_variable_fields)
         self.assertTrue(nested_composite.has_composite_fields)
@@ -331,8 +336,35 @@ class GeneratorPocTests(unittest.TestCase):
             executed = subprocess.run([java, "-cp", str(classes), "poc.HolderCheck"], check=False, capture_output=True, text=True)
             self.assertEqual(executed.returncode, 0, executed.stdout + executed.stderr)
 
+    def test_f6_union_alternatives_and_invalid_tags_match_pydsdl_reference(self) -> None:
+        tagged_union = parsed_types()["TaggedUnion"]
+        cases = [
+            ({"small_bits": 0}, "0000"),
+            ({"small_bits": 31}, "001f"),
+            ({"signed_word": -32768}, "010080"),
+            ({"signed_word": 32767}, "01ff7f"),
+            ({"wide_value": 4294967295}, "02ffffffff"),
+            ({"var_nibbles": []}, "0300"),
+            ({"var_nibbles": [5, 10, 15]}, "0303a50f"),
+            ({"nested_leaf": {"level": 19, "delta": -42, "samples": [5, 2]}}, "04d3fa15"),
+        ]
+        for values, expected_hex in cases:
+            expected = bytes.fromhex(expected_hex)
+            self.assertEqual(pydsdl.serialize(tagged_union, values), expected)
+            self.assertEqual(pydsdl.deserialize(tagged_union, expected), values)
+
+        self.assertEqual(
+            pydsdl.deserialize(tagged_union, bytes.fromhex("04d3")),
+            {"nested_leaf": {"level": 19, "delta": 6, "samples": [0, 0]}},
+        )
+        with self.assertRaises(pydsdl.SerDesError):
+            pydsdl.deserialize(tagged_union, bytes.fromhex("050000"))
+
     def test_unsupported_array_and_dsdl_constructs_are_rejected(self) -> None:
         invalid_definitions = {
+            "union_float": "@union\n@sealed\nuint8 a\nfloat32 b\n",
+            "union_reserved_variant": "@union\n@sealed\nuint8 variant\nuint16 ok\n",
+            "union_ambiguous_pascal": "@union\n@sealed\nuint8 foo_bar\nuint16 fooBar\n",
             "bool_array": "@sealed\nbool[4] flags\n",
             "var_bool_array": "@sealed\nbool[<=4] flags\n",
             "float_array": "@sealed\nfloat32[2] values\n",
@@ -342,7 +374,6 @@ class GeneratorPocTests(unittest.TestCase):
             "int64_array": "@sealed\nint64[2] wide_signed\n",
             "var_int64_array": "@sealed\nint64[<=2] wide_signed\n",
             "void_padding": "@sealed\nvoid4\nuint4 value\n",
-            "union_type": "@union\n@sealed\nuint8 a\nint8 b\n",
             "delimited_type": "uint8[2] items\n@extent 64\n",
             "reserved_field_name": "@sealed\nuint8[2] class\n",
             "var_reserved_field_name": "@sealed\nuint8[<=2] class\n",

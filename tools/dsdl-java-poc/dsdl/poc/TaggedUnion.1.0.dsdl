@@ -1,0 +1,7 @@
+@union
+@sealed
+uint5 small_bits
+int16 signed_word
+uint32 wide_value
+uint4[<=4] var_nibbles
+NestedLeaf.1.0 nested_leaf

@@ -12,6 +12,7 @@ public final class PocVerification {
         verifyFixedArrays();
         verifyVariableArrays();
         verifyNestedComposites();
+        verifyTaggedUnions();
         verifyImplicitZeroExtension();
         verifyFailures();
         System.out.println("Java PoC verification passed.");
@@ -178,6 +179,60 @@ public final class PocVerification {
                         + "1d80e009f0ea4804e059d1480400000000460024495a03aabb");
         NestedComposite f5DecodedExcess = NestedComposite.deserialize(f5Excess);
         check(f5DecodedExcess.tail == 3, "F5 excess trailing bytes are ignored");
+
+        TaggedUnion f6Truncated = TaggedUnion.deserialize(hex("04d3"));
+        check(f6Truncated.isNestedLeaf(), "F6 truncated preserves selected variant");
+        check(f6Truncated.nested_leaf().level == 19 && f6Truncated.nested_leaf().delta == 6,
+                "F6 truncated zero-extends selected nested alternative");
+
+        TaggedUnion f6Excess = TaggedUnion.deserialize(hex("001faabbcc"));
+        check(f6Excess.isSmallBits() && f6Excess.small_bits() == 31, "F6 excess trailing bytes are ignored");
+    }
+
+    private static void verifyTaggedUnions() {
+        check(TaggedUnion.TAG_BIT_LENGTH == 8, "F6 union tag bit length");
+        check(TaggedUnion.MIN_SERIALIZED_SIZE == 2, "F6 union min serialized size");
+        check(TaggedUnion.MAX_SERIALIZED_SIZE == 5, "F6 union max serialized size");
+
+        TaggedUnion smallMin = TaggedUnion.ofSmallBits(0);
+        check(smallMin.serializedSize() == 2, "F6 small_bits serializedSize()");
+        check(Arrays.equals(hex("0000"), smallMin.serialize()), "F6 small_bits min vector");
+
+        TaggedUnion smallMax = TaggedUnion.ofSmallBits(31);
+        check(smallMax.tag() == 0 && smallMax.variant() == TaggedUnion.Variant.SMALL_BITS, "F6 variant tag 0");
+        check(smallMax.isSmallBits() && !smallMax.isSignedWord() && !smallMax.isWideValue(), "F6 variant predicates");
+        check(Arrays.equals(hex("001f"), smallMax.serialize()), "F6 small_bits max vector");
+        check(TaggedUnion.deserialize(hex("001f")).small_bits() == 31, "F6 small_bits decode");
+
+        TaggedUnion wordMin = TaggedUnion.ofSignedWord(-32768);
+        check(wordMin.serializedSize() == 3 && Arrays.equals(hex("010080"), wordMin.serialize()), "F6 int16 min vector");
+        check(TaggedUnion.deserialize(hex("010080")).signed_word() == -32768, "F6 int16 min decode");
+
+        TaggedUnion wordMax = TaggedUnion.ofSignedWord(32767);
+        check(Arrays.equals(hex("01ff7f"), wordMax.serialize()), "F6 int16 max vector");
+        check(TaggedUnion.deserialize(hex("01ff7f")).signed_word() == 32767, "F6 int16 max decode");
+
+        TaggedUnion wideMax = TaggedUnion.ofWideValue(4294967295L);
+        check(wideMax.serializedSize() == 5 && Arrays.equals(hex("02ffffffff"), wideMax.serialize()), "F6 uint32 max vector");
+        check(TaggedUnion.deserialize(hex("02ffffffff")).wide_value() == 4294967295L, "F6 uint32 max decode");
+
+        TaggedUnion emptyArray = TaggedUnion.ofVarNibbles(new long[0]);
+        check(emptyArray.serializedSize() == 2 && Arrays.equals(hex("0300"), emptyArray.serialize()), "F6 empty var array vector");
+
+        long[] inputNibbles = new long[] {5, 10, 15};
+        TaggedUnion varNibbles = TaggedUnion.ofVarNibbles(inputNibbles);
+        inputNibbles[0] = 0;
+        check(varNibbles.var_nibbles()[0] == 5, "F6 defensive copy on input array");
+        long[] copyOut = varNibbles.var_nibbles();
+        copyOut[1] = 0;
+        check(varNibbles.var_nibbles()[1] == 10, "F6 defensive copy on accessor array");
+        check(varNibbles.serializedSize() == 4 && Arrays.equals(hex("0303a50f"), varNibbles.serialize()), "F6 var_nibbles vector");
+        check(Arrays.equals(new long[] {5, 10, 15}, TaggedUnion.deserialize(hex("0303a50f")).var_nibbles()), "F6 var_nibbles decode");
+
+        TaggedUnion nested = TaggedUnion.ofNestedLeaf(new NestedLeaf(19, -42, new long[] {5, 2}));
+        check(nested.serializedSize() == 4 && Arrays.equals(hex("04d3fa15"), nested.serialize()), "F6 nested_leaf vector");
+        TaggedUnion nestedDecoded = TaggedUnion.deserialize(hex("04d3fa15"));
+        check(nestedDecoded.isNestedLeaf() && nestedDecoded.nested_leaf().delta == -42, "F6 nested_leaf decode");
     }
 
     private static void verifyNestedComposites() {
@@ -374,6 +429,20 @@ public final class PocVerification {
         NestedComposite validF5 = new NestedComposite(1, validLeaf, 2, validFixed, validVar, 3);
         byte[] f5TooSmall = new byte[validF5.serializedSize() - 1];
         expectIllegalArgument(() -> validF5.serialize(f5TooSmall), "F5 insufficient output capacity");
+
+        // F6 union validation: unselected alternatives, bounds, invalid tags, and insufficient buffer.
+        TaggedUnion activeSmall = TaggedUnion.ofSmallBits(7);
+        expectIllegalState(() -> activeSmall.signed_word(), "F6 reading unselected signed_word");
+        expectIllegalState(() -> activeSmall.wide_value(), "F6 reading unselected wide_value");
+        expectIllegalState(() -> activeSmall.var_nibbles(), "F6 reading unselected var_nibbles");
+        expectIllegalState(() -> activeSmall.nested_leaf(), "F6 reading unselected nested_leaf");
+        expectIllegalArgument(() -> TaggedUnion.ofSmallBits(32), "F6 small_bits above max");
+        expectIllegalArgument(() -> TaggedUnion.ofSignedWord(-32769), "F6 signed_word below min");
+        expectNullPointer(() -> TaggedUnion.ofVarNibbles(null), "F6 null array alternative");
+        expectNullPointer(() -> TaggedUnion.ofNestedLeaf(null), "F6 null nested alternative");
+        expectIllegalArgument(() -> TaggedUnion.deserialize(hex("050000")), "F6 invalid union tag 5");
+        expectIllegalArgument(() -> TaggedUnion.deserialize(hex("ff0000")), "F6 invalid union tag 255");
+        expectIllegalArgument(() -> activeSmall.serialize(new byte[1]), "F6 insufficient output capacity");
     }
 
     private static byte[] hex(String value) {
@@ -399,6 +468,15 @@ public final class PocVerification {
             action.run();
             throw new AssertionError(label + " should fail");
         } catch (NullPointerException expected) {
+            // Expected validation failure.
+        }
+    }
+
+    private static void expectIllegalState(Runnable action, String label) {
+        try {
+            action.run();
+            throw new AssertionError(label + " should fail");
+        } catch (IllegalStateException expected) {
             // Expected validation failure.
         }
     }

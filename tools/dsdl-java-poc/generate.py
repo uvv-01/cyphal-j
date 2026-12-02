@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional
 
@@ -27,10 +27,22 @@ JAVA_RESERVED_WORDS = frozenset(
 GENERATED_METHOD_NAMES = frozenset(
     "serialize deserialize serializedSize toString hashCode equals getClass wait notify notifyAll clone finalize".split()
 )
+UNION_RESERVED_FIELD_NAMES = GENERATED_METHOD_NAMES | frozenset("tag variant".split())
 
 
 def is_java_identifier(value: str) -> bool:
     return bool(JAVA_IDENTIFIER.fullmatch(value)) and value not in JAVA_RESERVED_WORDS
+
+
+def _to_pascal_case(name: str) -> str:
+    parts = [part for part in name.split("_") if part]
+    if not parts:
+        return name
+    return "".join(part[0].upper() + part[1:] for part in parts)
+
+
+def _to_enum_name(name: str) -> str:
+    return name.upper()
 
 
 def _java_type_ref(current_package: str, target_package: str, target_name: str) -> str:
@@ -61,6 +73,8 @@ class Field:
     composite_min_size: Optional[int] = None
     composite_max_size: Optional[int] = None
     composite_variable_size: bool = False
+    pascal_name: str = ""
+    enum_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -75,6 +89,8 @@ class Type:
     has_composite_fields: bool
     fixed_bit_length: int
     fields: tuple[Field, ...]
+    is_union: bool = False
+    tag_bit_length: Optional[int] = None
 
 
 def _describe_integer_field(
@@ -216,43 +232,96 @@ def _compute_bit_bounds(fields: list[Field]) -> tuple[int, int]:
     return min_bits, max_bits
 
 
+def _compute_union_bit_bounds(tag_bit_length: int, fields: list[Field]) -> tuple[int, int]:
+    min_bits: Optional[int] = None
+    max_bits: Optional[int] = None
+    for field in fields:
+        if field.composite_java_type is not None:
+            aligned_tag = ((tag_bit_length + 7) // 8) * 8
+            variant_min = aligned_tag + field.composite_min_size * 8
+            variant_max = aligned_tag + field.composite_max_size * 8
+        elif field.max_length is not None:
+            variant_min = tag_bit_length + field.length_bit_length
+            variant_max = tag_bit_length + field.length_bit_length + field.max_length * field.bit_length
+        elif field.array_length is not None:
+            width = field.array_length * field.bit_length
+            variant_min = tag_bit_length + width
+            variant_max = tag_bit_length + width
+        else:
+            variant_min = tag_bit_length + field.bit_length
+            variant_max = tag_bit_length + field.bit_length
+        min_bits = variant_min if min_bits is None else min(min_bits, variant_min)
+        max_bits = variant_max if max_bits is None else max(max_bits, variant_max)
+    assert min_bits is not None and max_bits is not None
+    return min_bits, max_bits
+
+
 def describe_type(
     dsdl_type: pydsdl.CompositeType,
     nested_types: Optional[dict[str, Type]] = None,
 ) -> Type:
-    if not isinstance(dsdl_type, pydsdl.StructureType):
-        raise ValueError(f"Only DSDL structures are supported in this PoC: {dsdl_type.full_name}")
+    is_union = isinstance(dsdl_type, pydsdl.UnionType)
+    if not isinstance(dsdl_type, (pydsdl.StructureType, pydsdl.UnionType)):
+        raise ValueError(f"Only DSDL structures and unions are supported in this PoC: {dsdl_type.full_name}")
 
     cache = nested_types if nested_types is not None else {}
     package_name, type_name = _composite_name_parts(dsdl_type)
 
-    fields: list[Field] = []
+    raw_fields: list[Field] = []
     for attribute in dsdl_type.attributes:
         # Constants are attributes too, but are not serialized fields.
         if not isinstance(attribute, pydsdl.Field):
             continue
-        fields.append(_describe_field(dsdl_type, package_name, attribute, cache))
+        if is_union and isinstance(attribute, pydsdl.PaddingField):
+            raise ValueError(f"Padding fields are not supported inside unions: {dsdl_type.full_name}")
+        raw_fields.append(_describe_field(dsdl_type, package_name, attribute, cache))
 
-    has_composite_fields = any(field.composite_java_type is not None for field in fields)
-    has_variable_fields = any(
-        field.max_length is not None or field.composite_variable_size for field in fields
-    )
-    fixed_bit_length = (
-        0
-        if has_composite_fields
-        else sum(
-            field.bit_length * (field.array_length if field.array_length is not None else 1)
-            for field in fields
-            if field.max_length is None
-        )
-    )
-    min_bits, max_bits = _compute_bit_bounds(fields)
+    tag_bit_length: Optional[int] = None
+    if is_union:
+        tag_field = dsdl_type.tag_field_type
+        if not isinstance(tag_field, pydsdl.UnsignedIntegerType) or tag_field.bit_length not in (8, 16, 32):
+            raise ValueError(f"Unsupported union tag type for {dsdl_type.full_name}: {tag_field}")
+        if not raw_fields or len(raw_fields) > 0x7FFFFFFF:
+            raise ValueError(f"Unsupported union alternative count for {dsdl_type.full_name}: {len(raw_fields)}")
+        tag_bit_length = int(tag_field.bit_length)
+        seen_pascal: set[str] = set()
+        seen_enum: set[str] = set()
+        fields: list[Field] = []
+        for field in raw_fields:
+            if field.name in UNION_RESERVED_FIELD_NAMES:
+                raise ValueError(f"Union field name collides with generated/Object method name: {field.name!r}")
+            pascal_name = _to_pascal_case(field.name)
+            enum_name = _to_enum_name(field.name)
+            if not is_java_identifier(pascal_name) or pascal_name in seen_pascal or enum_name in seen_enum:
+                raise ValueError(f"Union field names map ambiguously in {dsdl_type.full_name}: {field.name!r}")
+            seen_pascal.add(pascal_name)
+            seen_enum.add(enum_name)
+            fields.append(replace(field, pascal_name=pascal_name, enum_name=enum_name))
+        min_bits, max_bits = _compute_union_bit_bounds(tag_bit_length, fields)
+    else:
+        fields = raw_fields
+        min_bits, max_bits = _compute_bit_bounds(fields)
+
     if max_bits > 0x7FFFFFFF:
         raise ValueError(
             f"Maximum bit length exceeds Java int offset bounds for {dsdl_type.full_name}: {max_bits}"
         )
     min_serialized_size = (min_bits + 7) // 8
     max_serialized_size = (max_bits + 7) // 8
+    has_composite_fields = any(field.composite_java_type is not None for field in fields)
+    has_variable_fields = (
+        min_serialized_size != max_serialized_size
+        or any(field.max_length is not None or field.composite_variable_size for field in fields)
+    )
+    fixed_bit_length = (
+        0
+        if (is_union or has_composite_fields)
+        else sum(
+            field.bit_length * (field.array_length if field.array_length is not None else 1)
+            for field in fields
+            if field.max_length is None
+        )
+    )
     if int(dsdl_type.bit_length_set.min) != min_serialized_size * 8 or int(dsdl_type.bit_length_set.max) != max_serialized_size * 8:
         raise ValueError(
             f"Unexpected bit length set for {dsdl_type.full_name}: "
@@ -269,6 +338,8 @@ def describe_type(
         has_composite_fields=has_composite_fields,
         fixed_bit_length=fixed_bit_length,
         fields=tuple(fields),
+        is_union=is_union,
+        tag_bit_length=tag_bit_length,
     )
 
 
@@ -291,12 +362,14 @@ def generate(dsdl_root: Path = DEFAULT_DSDL, output_dir: Path = DEFAULT_OUTPUT) 
         lstrip_blocks=True,
         keep_trailing_newline=True,
     )
-    template = environment.get_template("structure.java.j2")
+    structure_template = environment.get_template("structure.java.j2")
+    union_template = environment.get_template("union.java.j2")
     generated: list[Path] = []
     for dsdl_type in load_types(dsdl_root):
         package_path = Path(*dsdl_type.package_name.split("."))
         destination = output_dir / package_path / f"{dsdl_type.type_name}.java"
         destination.parent.mkdir(parents=True, exist_ok=True)
+        template = union_template if dsdl_type.is_union else structure_template
         source = template.render(**dsdl_type.__dict__)
         with destination.open("w", encoding="utf-8", newline="\n") as stream:
             stream.write(source)
