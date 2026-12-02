@@ -1,4 +1,4 @@
-"""F1/F2/F3 generator and serialization checks. Author: Yuvraj Singh."""
+"""F1/F2/F3/F4 generator and serialization checks. Author: Yuvraj Singh."""
 
 from __future__ import annotations
 
@@ -88,9 +88,10 @@ class GeneratorPocTests(unittest.TestCase):
 
     def test_supported_type_mapping_is_explicit(self) -> None:
         types = {item.type_name: item for item in load_types(DEFAULT_DSDL)}
-        self.assertEqual(set(types), {"FixedPrimitives", "NonAligned", "FixedArrays"})
+        self.assertEqual(set(types), {"FixedPrimitives", "NonAligned", "FixedArrays", "VariableArrays"})
         self.assertTrue(all(all(field.bit_length <= 32 for field in item.fields) for item in types.values()))
         fixed_arrays = types["FixedArrays"]
+        self.assertFalse(fixed_arrays.has_variable_fields)
         self.assertEqual(fixed_arrays.serialized_size, 24)
         self.assertEqual(
             [(field.name, field.array_length, field.bit_length, field.signed) for field in fixed_arrays.fields],
@@ -103,6 +104,25 @@ class GeneratorPocTests(unittest.TestCase):
                 ("wide_unsigned", 2, 32, False),
                 ("single_signed_32", 1, 32, True),
                 ("trailing", None, 8, False),
+            ],
+        )
+        variable_arrays = types["VariableArrays"]
+        self.assertTrue(variable_arrays.has_variable_fields)
+        self.assertEqual(variable_arrays.min_serialized_size, 7)
+        self.assertEqual(variable_arrays.max_serialized_size, 58)
+        self.assertEqual(
+            [
+                (field.name, field.max_length, field.length_bit_length, field.bit_length, field.signed)
+                for field in variable_arrays.fields
+            ],
+            [
+                ("head", None, None, 3, False),
+                ("small_signed", 4, 8, 5, True),
+                ("crossing_unsigned", 3, 8, 12, False),
+                ("wide_unsigned", 2, 8, 32, False),
+                ("single_signed_32", 1, 8, 32, True),
+                ("many_bits", 256, 16, 1, False),
+                ("tail", None, None, 4, False),
             ],
         )
 
@@ -154,18 +174,109 @@ class GeneratorPocTests(unittest.TestCase):
             self.assertEqual(pydsdl.serialize(fixed_arrays, values), expected)
             self.assertEqual(pydsdl.deserialize(fixed_arrays, expected), values)
 
+    def test_f4_boundary_vectors_match_pydsdl_reference(self) -> None:
+        variable_arrays = parsed_types()["VariableArrays"]
+        boundary_cases = [
+            (
+                {
+                    "head": 0,
+                    "small_signed": [],
+                    "crossing_unsigned": [],
+                    "wide_unsigned": [],
+                    "single_signed_32": [],
+                    "many_bits": [],
+                    "tail": 0,
+                },
+                "00000000000000",
+            ),
+            (
+                {
+                    "head": 7,
+                    "small_signed": [-16, -1, 7, 15],
+                    "crossing_unsigned": [4095, 0, 1365],
+                    "wide_unsigned": [0, 4294967295],
+                    "single_signed_32": [2147483647],
+                    "many_bits": [1 if (i % 2 == 0) else 0 for i in range(256)],
+                    "tail": 15,
+                },
+                "2780ffbc81ff0780aa1200000000f8ffffff0ff8ffffff0308a8"
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa7a",
+            ),
+        ]
+        for values, expected_hex in boundary_cases:
+            expected = bytes.fromhex(expected_hex)
+            self.assertEqual(pydsdl.serialize(variable_arrays, values), expected)
+            self.assertEqual(pydsdl.deserialize(variable_arrays, expected), values)
+
+        with self.assertRaises(pydsdl.SerDesError):
+            pydsdl.deserialize(variable_arrays, bytes.fromhex("2d000000000000"))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            temp_path = Path(temporary)
+            ns_dir = temp_path / "poc"
+            ns_dir.mkdir()
+            (ns_dir / "WidePrefix.1.0.dsdl").write_text("@sealed\nuint1[<=65536] bits\n", encoding="utf-8")
+            generated = generate(ns_dir, temp_path / "gen")
+            self.assertEqual(len(generated), 1)
+            wide_type = [t for t in pydsdl.read_namespace(str(ns_dir), []) if t.short_name == "WidePrefix"][0]
+            self.assertEqual(wide_type.fields[0].data_type.length_field_type.bit_length, 32)
+            sample = {"bits": [1, 0, 1, 1]}
+            expected = pydsdl.serialize(wide_type, sample)
+
+            javac = shutil.which("javac")
+            java = shutil.which("java")
+            self.assertIsNotNone(javac, "javac not found in PATH")
+            self.assertIsNotNone(java, "java not found in PATH")
+            driver = temp_path / "WidePrefixCheck.java"
+            driver.write_text(
+                "\n".join(
+                    [
+                        "package poc;",
+                        "import java.util.Arrays;",
+                        "public final class WidePrefixCheck {",
+                        "    public static void main(String[] args) {",
+                        "        WidePrefix msg = new WidePrefix(new long[] {1, 0, 1, 1});",
+                        f"        byte[] actual = msg.serialize();",
+                        f"        byte[] expected = new byte[] {{{', '.join(str(b if b < 128 else b - 256) for b in expected)}}};",
+                        "        if (!Arrays.equals(actual, expected)) throw new AssertionError(\"32-bit prefix mismatch\");",
+                        "        WidePrefix decoded = WidePrefix.deserialize(actual);",
+                        "        if (!Arrays.equals(decoded.bits(), new long[] {1, 0, 1, 1})) throw new AssertionError(\"decode mismatch\");",
+                        "    }",
+                        "}",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            classes = temp_path / "classes"
+            classes.mkdir()
+            compiled = subprocess.run(
+                [javac, "--release", "17", "-d", str(classes), str(POC_DIR / "src/main/java/poc/BitCodec.java"), str(generated[0]), str(driver)],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
+            executed = subprocess.run([java, "-cp", str(classes), "poc.WidePrefixCheck"], check=False, capture_output=True, text=True)
+            self.assertEqual(executed.returncode, 0, executed.stdout + executed.stderr)
+
     def test_unsupported_array_and_dsdl_constructs_are_rejected(self) -> None:
         invalid_definitions = {
-            "var_array": "@sealed\nuint8[<=4] items\n",
             "bool_array": "@sealed\nbool[4] flags\n",
+            "var_bool_array": "@sealed\nbool[<=4] flags\n",
             "float_array": "@sealed\nfloat32[2] values\n",
+            "var_float_array": "@sealed\nfloat32[<=2] values\n",
             "uint64_array": "@sealed\nuint64[2] wide\n",
+            "var_uint64_array": "@sealed\nuint64[<=2] wide\n",
             "int64_array": "@sealed\nint64[2] wide_signed\n",
+            "var_int64_array": "@sealed\nint64[<=2] wide_signed\n",
             "void_padding": "@sealed\nvoid4\nuint4 value\n",
             "union_type": "@union\n@sealed\nuint8 a\nint8 b\n",
             "delimited_type": "uint8[2] items\n@extent 64\n",
             "reserved_field_name": "@sealed\nuint8[2] class\n",
+            "var_reserved_field_name": "@sealed\nuint8[<=2] class\n",
             "method_collision": "@sealed\nuint8[2] serialize\n",
+            "var_serialized_size_collision": "@sealed\nuint8[<=2] serializedSize\n",
+            "var_capacity_exceeds_int_max": "@sealed\nuint1[<=4294967296] huge\n",
         }
         for label, content in invalid_definitions.items():
             with self.subTest(case=label), tempfile.TemporaryDirectory() as temporary:
@@ -180,6 +291,14 @@ class GeneratorPocTests(unittest.TestCase):
             ns_dir.mkdir()
             (ns_dir / "Child.1.0.dsdl").write_text("@sealed\nuint8 x\n", encoding="utf-8")
             (ns_dir / "Parent.1.0.dsdl").write_text("@sealed\nChild.1.0[2] items\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_types(ns_dir)
+
+        with self.subTest(case="nested_composite_var_array"), tempfile.TemporaryDirectory() as temporary:
+            ns_dir = Path(temporary) / "bad"
+            ns_dir.mkdir()
+            (ns_dir / "Child.1.0.dsdl").write_text("@sealed\nuint8 x\n", encoding="utf-8")
+            (ns_dir / "Parent.1.0.dsdl").write_text("@sealed\nChild.1.0[<=2] items\n", encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_types(ns_dir)
 

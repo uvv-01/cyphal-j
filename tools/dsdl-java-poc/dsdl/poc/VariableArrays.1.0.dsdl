@@ -1,0 +1,9 @@
+# Project-owned Cyphal-J F4 bounded variable-length integer array fixture; author: Yuvraj Singh.
+@sealed
+uint3 head
+int5[<=4] small_signed
+uint12[<=3] crossing_unsigned
+uint32[<=2] wide_unsigned
+int32[<=1] single_signed_32
+uint1[<=256] many_bits
+uint4 tail
