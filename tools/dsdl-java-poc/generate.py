@@ -274,6 +274,8 @@ def _compute_union_bit_bounds(tag_bit_length: int, fields: list[Field]) -> tuple
 def describe_type(
     dsdl_type: pydsdl.CompositeType,
     nested_types: Optional[dict[str, Type]] = None,
+    package_override: Optional[str] = None,
+    name_override: Optional[str] = None,
 ) -> Type:
     cache = nested_types if nested_types is not None else {}
     if isinstance(dsdl_type, pydsdl.DelimitedType):
@@ -290,13 +292,22 @@ def describe_type(
                 f"Unexpected delimited bit length set for {dsdl_type.full_name}: "
                 f"expected [{expected_min_bits}, {expected_max_bits}], got {dsdl_type.bit_length_set}"
             )
-        inner = describe_type(dsdl_type.inner_type, nested_types=cache)
+        inner = describe_type(
+            dsdl_type.inner_type,
+            nested_types=cache,
+            package_override=package_override,
+            name_override=name_override,
+        )
         return replace(inner, is_delimited=True, extent_bytes=extent_bytes)
 
     is_union = isinstance(dsdl_type, pydsdl.UnionType)
     if not isinstance(dsdl_type, (pydsdl.StructureType, pydsdl.UnionType)):
         raise ValueError(f"Only DSDL structures, unions, and delimited types are supported in this PoC: {dsdl_type.full_name}")
-    package_name, type_name = _composite_name_parts(dsdl_type)
+    default_package, default_name = _composite_name_parts(dsdl_type)
+    package_name = package_override if package_override is not None else default_package
+    type_name = name_override if name_override is not None else default_name
+    if not package_name or not all(is_java_identifier(part) for part in [*package_name.split("."), type_name]):
+        raise ValueError(f"Java identifier mapping is not implemented for {package_name}.{type_name}")
 
     raw_fields: list[Field] = []
     for attribute in dsdl_type.attributes:
@@ -374,13 +385,40 @@ def describe_type(
     )
 
 
+def describe_service(
+    dsdl_type: pydsdl.ServiceType,
+    nested_types: Optional[dict[str, Type]] = None,
+) -> tuple[Type, Type]:
+    cache = nested_types if nested_types is not None else {}
+    package_name, base_name = _composite_name_parts(dsdl_type)
+    request_type = describe_type(
+        dsdl_type.request_type,
+        nested_types=cache,
+        package_override=package_name,
+        name_override=f"{base_name}Request",
+    )
+    response_type = describe_type(
+        dsdl_type.response_type,
+        nested_types=cache,
+        package_override=package_name,
+        name_override=f"{base_name}Response",
+    )
+    return request_type, response_type
+
+
 def load_types(dsdl_root: Path) -> list[Type]:
     parsed = pydsdl.read_namespace(dsdl_root)
     nested_types: dict[str, Type] = {}
-    result = [describe_type(item, nested_types=nested_types) for item in parsed]
+    result: list[Type] = []
+    for item in parsed:
+        if isinstance(item, pydsdl.ServiceType):
+            req, res = describe_service(item, nested_types=nested_types)
+            result.extend((req, res))
+        else:
+            result.append(describe_type(item, nested_types=nested_types))
     names = [(item.package_name, item.type_name) for item in result]
     if len(names) != len(set(names)):
-        raise ValueError("Multiple DSDL versions map to the same Java class name in this PoC")
+        raise ValueError("Multiple DSDL types map to the same Java class name in this PoC")
     return result
 
 

@@ -23,7 +23,14 @@ def vectors() -> dict:
 
 
 def parsed_types() -> dict[str, pydsdl.CompositeType]:
-    return {item.short_name: item for item in pydsdl.read_namespace(DEFAULT_DSDL)}
+    expanded: dict[str, pydsdl.CompositeType] = {}
+    for item in pydsdl.read_namespace(DEFAULT_DSDL):
+        if isinstance(item, pydsdl.ServiceType):
+            expanded[f"{item.short_name}Request"] = item.request_type
+            expanded[f"{item.short_name}Response"] = item.response_type
+        else:
+            expanded[item.short_name] = item
+    return expanded
 
 
 class GeneratorPocTests(unittest.TestCase):
@@ -100,6 +107,8 @@ class GeneratorPocTests(unittest.TestCase):
                 "TaggedUnion",
                 "DelimitedPayload",
                 "DelimitedHolder",
+                "ServiceEchoRequest",
+                "ServiceEchoResponse",
             },
         )
         self.assertTrue(
@@ -108,6 +117,13 @@ class GeneratorPocTests(unittest.TestCase):
                 for item in types.values()
             )
         )
+        service_req = types["ServiceEchoRequest"]
+        service_res = types["ServiceEchoResponse"]
+        self.assertFalse(service_req.is_delimited)
+        self.assertEqual((service_req.min_serialized_size, service_req.max_serialized_size), (5, 8))
+        self.assertTrue(service_res.is_delimited)
+        self.assertEqual(service_res.extent_bytes, 24)
+        self.assertEqual((service_res.min_serialized_size, service_res.max_serialized_size), (5, 9))
         delimited_payload = types["DelimitedPayload"]
         self.assertTrue(delimited_payload.is_delimited)
         self.assertEqual(delimited_payload.extent_bytes, 16)
@@ -428,6 +444,8 @@ class GeneratorPocTests(unittest.TestCase):
             "method_collision": "@sealed\nuint8[2] serialize\n",
             "var_serialized_size_collision": "@sealed\nuint8[<=2] serializedSize\n",
             "var_capacity_exceeds_int_max": "@sealed\nuint1[<=4294967296] huge\n",
+            "service_unsupported_request": "@sealed\nfloat32 bad\n---\n@sealed\nuint8 ok\n",
+            "service_unsupported_response": "@sealed\nuint8 ok\n---\n@sealed\nvoid4\nuint4 bad\n",
         }
         for label, content in invalid_definitions.items():
             with self.subTest(case=label), tempfile.TemporaryDirectory() as temporary:
@@ -453,12 +471,30 @@ class GeneratorPocTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_types(ns_dir)
 
-        with self.subTest(case="service_type"), tempfile.TemporaryDirectory() as temporary:
+        with self.subTest(case="service_class_name_collision"), tempfile.TemporaryDirectory() as temporary:
             ns_dir = Path(temporary) / "bad"
             ns_dir.mkdir()
             (ns_dir / "Ping.1.0.dsdl").write_text("@sealed\nuint8 x\n---\n@sealed\nuint8 y\n", encoding="utf-8")
+            (ns_dir / "PingRequest.1.0.dsdl").write_text("@sealed\nuint8 clash\n", encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_types(ns_dir)
+
+        with self.subTest(case="service_truncation_and_invalid_length") as _:
+            all_types = parsed_types()
+            req_t = all_types["ServiceEchoRequest"]
+            res_t = all_types["ServiceEchoResponse"]
+            self.assertEqual(
+                pydsdl.deserialize(req_t, bytes.fromhex("15d3"))["arguments"],
+                [],
+            )
+            self.assertEqual(
+                pydsdl.deserialize(res_t, bytes.fromhex("c887"))["data"],
+                [],
+            )
+            with self.assertRaises(pydsdl.SerDesError):
+                pydsdl.deserialize(req_t, bytes.fromhex("15d3fa150300"))
+            with self.assertRaises(pydsdl.SerDesError):
+                pydsdl.deserialize(res_t, bytes.fromhex("c8870c310500"))
 
 
 if __name__ == "__main__":

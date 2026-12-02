@@ -108,5 +108,29 @@
       "tail": 9
     },
     "hex": "05040000001201563409"
+  },
+  "ServiceEchoRequest": {
+    "values": {
+      "command": 21,
+      "item": {
+        "level": 19,
+        "delta": -42,
+        "samples": [5, 2]
+      },
+      "arguments": [2748, 291]
+    },
+    "hex": "15d3fa1502bc3a12"
+  },
+  "ServiceEchoResponse": {
+    "values": {
+      "status": 200,
+      "echoed": {
+        "level": 7,
+        "delta": 100,
+        "samples": [1, 6]
+      },
+      "data": [10, 20, 30]
+    },
+    "hex": "c8870c31030a141e"
   }
 }

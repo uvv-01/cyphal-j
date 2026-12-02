@@ -14,6 +14,7 @@ public final class PocVerification {
         verifyNestedComposites();
         verifyTaggedUnions();
         verifyDelimitedComposites();
+        verifyServiceTypes();
         verifyImplicitZeroExtension();
         verifyFailures();
         System.out.println("Java PoC verification passed.");
@@ -214,6 +215,49 @@ public final class PocVerification {
                 && Arrays.equals(new long[] {13398}, f7ExtraInDelim.payload.samples())
                 && f7ExtraInDelim.tail == 9,
                 "F7 extra bytes inside delimiter header are skipped before reading parent tail");
+
+        // F8 service request/response truncation & excess trailing bytes:
+        ServiceEchoRequest f8ReqTrunc = ServiceEchoRequest.deserialize(hex("15d3"));
+        check(f8ReqTrunc.command == 21 && f8ReqTrunc.item.level == 19
+                && f8ReqTrunc.item.delta == 6 && f8ReqTrunc.arguments().length == 0,
+                "F8 request truncated zero-extends nested leaf and var array length");
+
+        ServiceEchoResponse f8ResTrunc = ServiceEchoResponse.deserialize(hex("c887"));
+        check(f8ResTrunc.status == 200 && f8ResTrunc.echoed.level == 7
+                && f8ResTrunc.echoed.delta == 4 && f8ResTrunc.data().length == 0,
+                "F8 response truncated zero-extends nested leaf and var array length");
+
+        ServiceEchoRequest f8ReqExcess = ServiceEchoRequest.deserialize(hex("15d3fa1502bc3a12ff99"));
+        check(Arrays.equals(new long[] {2748, 291}, f8ReqExcess.arguments()), "F8 request excess bytes ignored");
+
+        ServiceEchoResponse f8ResExcess = ServiceEchoResponse.deserialize(hex("c8870c31030a141eff99"));
+        check(Arrays.equals(new long[] {10, 20, 30}, f8ResExcess.data()), "F8 response excess bytes ignored");
+    }
+
+    private static void verifyServiceTypes() {
+        check(ServiceEchoRequest.MIN_SERIALIZED_SIZE == 5, "F8 request min serialized size");
+        check(ServiceEchoRequest.MAX_SERIALIZED_SIZE == 8, "F8 request max serialized size");
+        check(ServiceEchoResponse.EXTENT_BYTES == 24, "F8 response extent bytes");
+        check(ServiceEchoResponse.MIN_SERIALIZED_SIZE == 5, "F8 response min serialized size");
+        check(ServiceEchoResponse.MAX_SERIALIZED_SIZE == 9, "F8 response max serialized size");
+
+        NestedLeaf reqLeaf = new NestedLeaf(19, -42, new long[] {5, 2});
+        ServiceEchoRequest request = new ServiceEchoRequest(21, reqLeaf, new long[] {2748, 291});
+        check(request.serializedSize() == 8, "F8 request serializedSize()");
+        byte[] reqBytes = request.serialize();
+        check(Arrays.equals(hex("15d3fa1502bc3a12"), reqBytes), "F8 request reference vector");
+        ServiceEchoRequest reqDecoded = ServiceEchoRequest.deserialize(reqBytes);
+        check(reqDecoded.command == 21 && reqDecoded.item.delta == -42, "F8 request decode scalars & nested");
+        check(Arrays.equals(new long[] {2748, 291}, reqDecoded.arguments()), "F8 request decode arguments");
+
+        NestedLeaf resLeaf = new NestedLeaf(7, 100, new long[] {1, 6});
+        ServiceEchoResponse response = new ServiceEchoResponse(200, resLeaf, new long[] {10, 20, 30});
+        check(response.serializedSize() == 8, "F8 response serializedSize()");
+        byte[] resBytes = response.serialize();
+        check(Arrays.equals(hex("c8870c31030a141e"), resBytes), "F8 response reference vector");
+        ServiceEchoResponse resDecoded = ServiceEchoResponse.deserialize(resBytes);
+        check(resDecoded.status == 200 && resDecoded.echoed.delta == 100, "F8 response decode scalars & nested");
+        check(Arrays.equals(new long[] {10, 20, 30}, resDecoded.data()), "F8 response decode data");
     }
 
     private static void verifyDelimitedComposites() {
@@ -516,6 +560,17 @@ public final class PocVerification {
         expectIllegalArgument(() -> DelimitedHolder.deserialize(hex("05ffffffff1201")), "F7 0xFFFFFFFF delimiter overflows bounds");
         DelimitedHolder validF7 = new DelimitedHolder(0, new DelimitedPayload(1, new long[0]), 0);
         expectIllegalArgument(() -> validF7.serialize(new byte[validF7.serializedSize() - 1]), "F7 insufficient output capacity");
+
+        // F8 service request/response validations.
+        expectNullPointer(() -> new ServiceEchoRequest(0, null, new long[0]), "F8 null request nested item");
+        expectNullPointer(() -> new ServiceEchoResponse(0, null, new long[0]), "F8 null response nested echoed");
+        expectIllegalArgument(() -> new ServiceEchoRequest(32, validLeaf, new long[0]), "F8 command out of range");
+        expectIllegalArgument(() -> new ServiceEchoResponse(0, validLeaf, new long[] {1, 2, 3, 4, 5}),
+                "F8 response array exceeds capacity");
+        expectIllegalArgument(() -> ServiceEchoRequest.deserialize(hex("15d3fa150300")),
+                "F8 request encoded length exceeds capacity");
+        expectIllegalArgument(() -> ServiceEchoResponse.deserialize(hex("c8870c310500")),
+                "F8 response encoded length exceeds capacity");
     }
 
     private static byte[] hex(String value) {
