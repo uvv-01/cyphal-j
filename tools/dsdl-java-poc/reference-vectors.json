@@ -40,5 +40,45 @@
       "tail": 11
     },
     "hex": "1d80e009f0ea4804e059d1480400000000460024495a"
+  },
+  "NestedLeaf": {
+    "values": {
+      "level": 19,
+      "delta": -42,
+      "samples": [5, 2]
+    },
+    "hex": "d3fa15"
+  },
+  "NestedComposite": {
+    "values": {
+      "tag": 5,
+      "primary": {
+        "level": 19,
+        "delta": -42,
+        "samples": [5, 2]
+      },
+      "middle": 11,
+      "arrays": {
+        "bits": [1, 0, 1, 1, 0],
+        "small_unsigned": [5, 2, 7],
+        "small_signed": [-3, 12, -16],
+        "crossing_unsigned": [2748, 291],
+        "signed_words": [-12345, 32767],
+        "wide_unsigned": [305419896, 4294967295],
+        "single_signed_32": [-2147483648],
+        "trailing": 165
+      },
+      "dynamic": {
+        "head": 5,
+        "small_signed": [-16, 0, 15],
+        "crossing_unsigned": [2748, 291],
+        "wide_unsigned": [305419896],
+        "single_signed_32": [-2147483648],
+        "many_bits": [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0],
+        "tail": 11
+      },
+      "tail": 3
+    },
+    "hex": "05d3fa150bad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b0141d80e009f0ea4804e059d1480400000000460024495a03"
   }
 }

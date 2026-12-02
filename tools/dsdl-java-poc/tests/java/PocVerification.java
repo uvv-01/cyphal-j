@@ -11,6 +11,7 @@ public final class PocVerification {
         verifyNonAligned();
         verifyFixedArrays();
         verifyVariableArrays();
+        verifyNestedComposites();
         verifyImplicitZeroExtension();
         verifyFailures();
         System.out.println("Java PoC verification passed.");
@@ -165,6 +166,51 @@ public final class PocVerification {
         VariableArrays f4DecodedExcess = VariableArrays.deserialize(f4Excess);
         check(Arrays.equals(new long[] {-16, 0, 15}, f4DecodedExcess.small_signed()), "F4 excess trailing bytes preserve payload");
         check(f4DecodedExcess.tail == 11, "F4 excess trailing bytes are ignored");
+
+        NestedComposite f5Truncated = NestedComposite.deserialize(hex("05d3"));
+        check(f5Truncated.tag == 5, "F5 truncated preserves head tag");
+        check(f5Truncated.primary.level == 19 && f5Truncated.primary.delta == 6, "F5 truncated zero-extends partial nested struct");
+        check(f5Truncated.middle == 0 && f5Truncated.tail == 0, "F5 truncated zero-extends middle and tail");
+        check(f5Truncated.dynamic.small_signed().length == 0, "F5 truncated zero-extends nested variable arrays");
+
+        byte[] f5Excess = hex(
+                "05d3fa150bad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b014"
+                        + "1d80e009f0ea4804e059d1480400000000460024495a03aabb");
+        NestedComposite f5DecodedExcess = NestedComposite.deserialize(f5Excess);
+        check(f5DecodedExcess.tail == 3, "F5 excess trailing bytes are ignored");
+    }
+
+    private static void verifyNestedComposites() {
+        check(NestedLeaf.SERIALIZED_SIZE == 3, "F5 NestedLeaf fixed serialized size");
+        check(NestedComposite.MIN_SERIALIZED_SIZE == 37, "F5 NestedComposite min serialized size");
+        check(NestedComposite.MAX_SERIALIZED_SIZE == 88, "F5 NestedComposite max serialized size");
+
+        NestedLeaf leaf = new NestedLeaf(19, -42, new long[] {5, 2});
+        byte[] leafBytes = leaf.serialize();
+        check(Arrays.equals(hex("d3fa15"), leafBytes), "F5 NestedLeaf reference vector");
+        NestedLeaf leafDecoded = NestedLeaf.deserialize(leafBytes);
+        check(leafDecoded.level == 19 && leafDecoded.delta == -42, "F5 NestedLeaf round-trip scalars");
+        check(Arrays.equals(new long[] {5, 2}, leafDecoded.samples()), "F5 NestedLeaf round-trip array");
+
+        FixedArrays fixedArrays = FixedArrays.deserialize(hex("ad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b014"));
+        VariableArrays varArrays = VariableArrays.deserialize(hex("1d80e009f0ea4804e059d1480400000000460024495a"));
+        NestedComposite nested = new NestedComposite(5, leaf, 11, fixedArrays, varArrays, 3);
+        check(nested.serializedSize() == 52, "F5 NestedComposite serializedSize()");
+
+        byte[] expected = hex(
+                "05d3fa150bad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b014"
+                        + "1d80e009f0ea4804e059d1480400000000460024495a03");
+        byte[] actual = nested.serialize();
+        check(Arrays.equals(expected, actual), "F5 NestedComposite reference vector");
+
+        NestedComposite decoded = NestedComposite.deserialize(actual);
+        check(decoded.tag == 5, "F5 decoded tag");
+        check(decoded.primary.level == 19 && decoded.primary.delta == -42, "F5 decoded primary leaf");
+        check(Arrays.equals(new long[] {5, 2}, decoded.primary.samples()), "F5 decoded primary array");
+        check(decoded.middle == 11, "F5 decoded middle");
+        check(Arrays.equals(fixedArrays.crossing_unsigned(), decoded.arrays.crossing_unsigned()), "F5 decoded fixed arrays");
+        check(Arrays.equals(varArrays.many_bits(), decoded.dynamic.many_bits()), "F5 decoded dynamic arrays");
+        check(decoded.tail == 3, "F5 decoded tail");
     }
 
     private static void verifyVariableArrays() {
@@ -317,6 +363,17 @@ public final class PocVerification {
         Arrays.fill(f4Larger, (byte) 0x5A);
         validF4.serialize(f4Larger);
         check(f4Larger[f4Larger.length - 1] == (byte) 0x5A, "F4 serialization leaves trailing output alone");
+
+        // F5 null nested composite validation and output capacity checks.
+        NestedLeaf validLeaf = new NestedLeaf(0, 0, new long[] {0, 0});
+        FixedArrays validFixed = FixedArrays.deserialize(new byte[FixedArrays.SERIALIZED_SIZE]);
+        VariableArrays validVar = VariableArrays.deserialize(new byte[VariableArrays.MIN_SERIALIZED_SIZE]);
+        expectNullPointer(() -> new NestedComposite(0, null, 0, validFixed, validVar, 0), "F5 null primary");
+        expectNullPointer(() -> new NestedComposite(0, validLeaf, 0, null, validVar, 0), "F5 null arrays");
+        expectNullPointer(() -> new NestedComposite(0, validLeaf, 0, validFixed, null, 0), "F5 null dynamic");
+        NestedComposite validF5 = new NestedComposite(1, validLeaf, 2, validFixed, validVar, 3);
+        byte[] f5TooSmall = new byte[validF5.serializedSize() - 1];
+        expectIllegalArgument(() -> validF5.serialize(f5TooSmall), "F5 insufficient output capacity");
     }
 
     private static byte[] hex(String value) {

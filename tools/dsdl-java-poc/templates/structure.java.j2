@@ -13,16 +13,21 @@ public final class {{ type_name }} {
     public static final int SERIALIZED_SIZE = {{ serialized_size }};
 {% endif %}
 {% for field in fields %}
-{% if field.array_length is not none or field.max_length is not none %}
+{% if field.composite_java_type is not none %}
+    public final {{ field.composite_java_type }} {{ field.name }};
+{% elif field.array_length is not none or field.max_length is not none %}
     private final long[] {{ field.name }};
 {% else %}
     public final long {{ field.name }};
 {% endif %}
 {% endfor %}
 
-    public {{ type_name }}({% for field in fields %}{{ "long[]" if (field.array_length is not none or field.max_length is not none) else "long" }} {{ field.name }}{% if not loop.last %}, {% endif %}{% endfor %}) {
+    public {{ type_name }}({% for field in fields %}{{ field.composite_java_type if field.composite_java_type is not none else ("long[]" if (field.array_length is not none or field.max_length is not none) else "long") }} {{ field.name }}{% if not loop.last %}, {% endif %}{% endfor %}) {
 {% for field in fields %}
-{% if field.array_length is not none %}
+{% if field.composite_java_type is not none %}
+        Objects.requireNonNull({{ field.name }}, "{{ field.name }}");
+        this.{{ field.name }} = {{ field.name }};
+{% elif field.array_length is not none %}
         Objects.requireNonNull({{ field.name }}, "{{ field.name }}");
         if ({{ field.name }}.length != {{ field.array_length }}) {
             throw new IllegalArgumentException("{{ field.name }} requires length {{ field.array_length }}");
@@ -67,12 +72,28 @@ public final class {{ type_name }} {
 {% if has_variable_fields %}
 
     public int serializedSize() {
+{% if has_composite_fields %}
+        int bitLength = 0;
+{% for field in fields %}
+{% if field.composite_java_type is not none %}
+        bitLength = (bitLength + 7) & ~7;
+        bitLength += {{ "this." + field.name + ".serializedSize()" if field.composite_variable_size else (field.composite_java_type + ".SERIALIZED_SIZE") }} * 8;
+{% elif field.max_length is not none %}
+        bitLength += {{ field.length_bit_length }} + this.{{ field.name }}.length * {{ field.bit_length }};
+{% elif field.array_length is not none %}
+        bitLength += {{ field.array_length * field.bit_length }};
+{% else %}
+        bitLength += {{ field.bit_length }};
+{% endif %}
+{% endfor %}
+{% else %}
         int bitLength = {{ fixed_bit_length }};
 {% for field in fields %}
 {% if field.max_length is not none %}
         bitLength += {{ field.length_bit_length }} + this.{{ field.name }}.length * {{ field.bit_length }};
 {% endif %}
 {% endfor %}
+{% endif %}
         return (bitLength + 7) >>> 3;
     }
 
@@ -89,7 +110,12 @@ public final class {{ type_name }} {
         Arrays.fill(destination, 0, requiredSize, (byte) 0);
         int bitOffset = 0;
 {% for field in fields %}
-{% if field.array_length is not none %}
+{% if field.composite_java_type is not none %}
+        bitOffset = (bitOffset + 7) & ~7;
+        byte[] {{ field.name }}Bytes_ = this.{{ field.name }}.serialize();
+        System.arraycopy({{ field.name }}Bytes_, 0, destination, bitOffset >>> 3, {{ field.name }}Bytes_.length);
+        bitOffset += {{ field.name }}Bytes_.length * 8;
+{% elif field.array_length is not none %}
         for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
             BitCodec.write(destination, bitOffset, {{ field.bit_length }}, this.{{ field.name }}[i_]);
             bitOffset += {{ field.bit_length }};
@@ -113,7 +139,15 @@ public final class {{ type_name }} {
         Objects.requireNonNull(source, "source");
         int bitOffset = 0;
 {% for field in fields %}
-{% if field.array_length is not none %}
+{% if field.composite_java_type is not none %}
+        bitOffset = (bitOffset + 7) & ~7;
+        int {{ field.name }}ByteOffset_ = bitOffset >>> 3;
+        byte[] {{ field.name }}Slice_ = {{ field.name }}ByteOffset_ < source.length
+                ? Arrays.copyOfRange(source, {{ field.name }}ByteOffset_, source.length)
+                : new byte[0];
+        {{ field.composite_java_type }} {{ field.name }} = {{ field.composite_java_type }}.deserialize({{ field.name }}Slice_);
+        bitOffset += {{ (field.name + ".serializedSize()") if field.composite_variable_size else (field.composite_java_type + ".SERIALIZED_SIZE") }} * 8;
+{% elif field.array_length is not none %}
         long[] {{ field.name }} = new long[{{ field.array_length }}];
         for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
             {{ field.name }}[i_] = BitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }});
@@ -152,7 +186,12 @@ public final class {{ type_name }} {
         Arrays.fill(destination, 0, SERIALIZED_SIZE, (byte) 0);
         int bitOffset = 0;
 {% for field in fields %}
-{% if field.array_length is not none %}
+{% if field.composite_java_type is not none %}
+        bitOffset = (bitOffset + 7) & ~7;
+        byte[] {{ field.name }}Bytes_ = this.{{ field.name }}.serialize();
+        System.arraycopy({{ field.name }}Bytes_, 0, destination, bitOffset >>> 3, {{ field.name }}Bytes_.length);
+        bitOffset += {{ field.name }}Bytes_.length * 8;
+{% elif field.array_length is not none %}
         for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
             BitCodec.write(destination, bitOffset, {{ field.bit_length }}, this.{{ field.name }}[i_]);
             bitOffset += {{ field.bit_length }};
@@ -169,7 +208,15 @@ public final class {{ type_name }} {
         Objects.requireNonNull(source, "source");
         int bitOffset = 0;
 {% for field in fields %}
-{% if field.array_length is not none %}
+{% if field.composite_java_type is not none %}
+        bitOffset = (bitOffset + 7) & ~7;
+        int {{ field.name }}ByteOffset_ = bitOffset >>> 3;
+        byte[] {{ field.name }}Slice_ = {{ field.name }}ByteOffset_ < source.length
+                ? Arrays.copyOfRange(source, {{ field.name }}ByteOffset_, source.length)
+                : new byte[0];
+        {{ field.composite_java_type }} {{ field.name }} = {{ field.composite_java_type }}.deserialize({{ field.name }}Slice_);
+        bitOffset += {{ field.composite_java_type }}.SERIALIZED_SIZE * 8;
+{% elif field.array_length is not none %}
         long[] {{ field.name }} = new long[{{ field.array_length }}];
         for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
             {{ field.name }}[i_] = BitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }});

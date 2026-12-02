@@ -88,8 +88,21 @@ class GeneratorPocTests(unittest.TestCase):
 
     def test_supported_type_mapping_is_explicit(self) -> None:
         types = {item.type_name: item for item in load_types(DEFAULT_DSDL)}
-        self.assertEqual(set(types), {"FixedPrimitives", "NonAligned", "FixedArrays", "VariableArrays"})
-        self.assertTrue(all(all(field.bit_length <= 32 for field in item.fields) for item in types.values()))
+        self.assertEqual(
+            set(types),
+            {"FixedPrimitives", "NonAligned", "FixedArrays", "VariableArrays", "NestedLeaf", "NestedComposite"},
+        )
+        self.assertTrue(
+            all(
+                all(field.bit_length is None or field.bit_length <= 32 for field in item.fields)
+                for item in types.values()
+            )
+        )
+        nested_composite = types["NestedComposite"]
+        self.assertTrue(nested_composite.has_variable_fields)
+        self.assertTrue(nested_composite.has_composite_fields)
+        self.assertEqual(nested_composite.min_serialized_size, 37)
+        self.assertEqual(nested_composite.max_serialized_size, 88)
         fixed_arrays = types["FixedArrays"]
         self.assertFalse(fixed_arrays.has_variable_fields)
         self.assertEqual(fixed_arrays.serialized_size, 24)
@@ -257,6 +270,65 @@ class GeneratorPocTests(unittest.TestCase):
             )
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
             executed = subprocess.run([java, "-cp", str(classes), "poc.WidePrefixCheck"], check=False, capture_output=True, text=True)
+            self.assertEqual(executed.returncode, 0, executed.stdout + executed.stderr)
+
+    def test_f5_nested_fixed_structure_alignment_and_round_trip(self) -> None:
+        nested_composite = parsed_types()["NestedComposite"]
+        raw = bytes.fromhex(vectors()["NestedComposite"]["hex"])
+        truncated = pydsdl.deserialize(nested_composite, raw[:2])
+        self.assertEqual(truncated["tag"], 5)
+        self.assertEqual(truncated["primary"], {"level": 19, "delta": 6, "samples": [0, 0]})
+        self.assertEqual(truncated["dynamic"]["small_signed"], [])
+
+        with tempfile.TemporaryDirectory() as temporary:
+            temp_path = Path(temporary)
+            ns_dir = temp_path / "poc"
+            ns_dir.mkdir()
+            (ns_dir / "Leaf.1.0.dsdl").write_text("@sealed\nuint5 a\nint11 b\n", encoding="utf-8")
+            (ns_dir / "Holder.1.0.dsdl").write_text("@sealed\nuint3 tag\nLeaf.1.0 leaf\nuint4 tail\n", encoding="utf-8")
+            generated = generate(ns_dir, temp_path / "gen")
+            self.assertEqual(len(generated), 2)
+            holder_type = [t for t in pydsdl.read_namespace(str(ns_dir), []) if t.short_name == "Holder"][0]
+            sample = {"tag": 5, "leaf": {"a": 19, "b": -42}, "tail": 11}
+            expected = pydsdl.serialize(holder_type, sample)
+
+            javac = shutil.which("javac")
+            java = shutil.which("java")
+            self.assertIsNotNone(javac)
+            self.assertIsNotNone(java)
+            driver = temp_path / "HolderCheck.java"
+            driver.write_text(
+                "\n".join(
+                    [
+                        "package poc;",
+                        "import java.util.Arrays;",
+                        "public final class HolderCheck {",
+                        "    public static void main(String[] args) {",
+                        "        if (Holder.SERIALIZED_SIZE != 4) throw new AssertionError(\"size mismatch\");",
+                        "        Holder msg = new Holder(5, new Leaf(19, -42), 11);",
+                        "        byte[] actual = msg.serialize();",
+                        f"        byte[] expected = new byte[] {{{', '.join(str(b if b < 128 else b - 256) for b in expected)}}};",
+                        "        if (!Arrays.equals(actual, expected)) throw new AssertionError(\"bytes mismatch\");",
+                        "        Holder decoded = Holder.deserialize(actual);",
+                        "        if (decoded.tag != 5 || decoded.leaf.a != 19 || decoded.leaf.b != -42 || decoded.tail != 11) {",
+                        "            throw new AssertionError(\"decode mismatch\");",
+                        "        }",
+                        "    }",
+                        "}",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            classes = temp_path / "classes"
+            classes.mkdir()
+            compiled = subprocess.run(
+                [javac, "--release", "17", "-d", str(classes), str(POC_DIR / "src/main/java/poc/BitCodec.java"), *(str(p) for p in generated), str(driver)],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
+            executed = subprocess.run([java, "-cp", str(classes), "poc.HolderCheck"], check=False, capture_output=True, text=True)
             self.assertEqual(executed.returncode, 0, executed.stdout + executed.stderr)
 
     def test_unsupported_array_and_dsdl_constructs_are_rejected(self) -> None:
