@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implementation verified locally in the isolated `implementation/step-3.6-message-pub-sub` checkout. Hosted CI, final integration, and merge have not been verified.** This record does not claim full Cyphal conformance or external interoperability.
+**Implementation verified locally and pushed to PR #21 on `implementation/step-3.6-message-pub-sub`. Hosted checks passed for head `a2edcc388a03aa4b92c31519703bd779cf836856`. The PR remains draft and is not merged.** This record does not claim full Cyphal conformance or external interoperability.
 
 ## Objective and scope
 
@@ -46,7 +46,7 @@ Run in the isolated branch checkout on 2026-12-02. Environment: Windows 11 (10.0
 - `javac --release 8 -d <temporary-output> src\main\java\io\github\cyphalj\transport\can\*.java` — passed before the final receive-state refinements; the final Maven build below recompiled all production sources with `<release>8</release>`.
 - `.\mvnw.cmd -q -Dtest=CyphalMessageNodeTest test` — passed after the ordering correction, 19 tests, 0 failures, 0 errors.
 - `.\mvnw.cmd verify` — passed after the ordering correction: 57 tests, 0 failures, 0 errors, 0 skipped; Maven enforcer, production/test compilation at Java release 8, and JAR packaging succeeded.
-- The first full test run executed 50 tests and had two failures in test expectations; those were corrected (fake driver failure enum and interleaved completion order). One initial `verify` attempt was blocked by sandbox access to the Maven cache and succeeded on retry with network/cache access. The Maven Wrapper initially could not fetch its pinned distribution due DNS; the subsequent network-enabled run succeeded. Hosted CI was not run.
+- The first full test run executed 50 tests and had two failures in test expectations; those were corrected (fake driver failure enum and interleaved completion order). One initial `verify` attempt was blocked by sandbox access to the Maven cache and succeeded on retry with network/cache access. The Maven Wrapper initially could not fetch its pinned distribution due DNS; the subsequent network-enabled run succeeded. GitHub Actions on head `a2edcc388a03aa4b92c31519703bd779cf836856` completed successfully: Maven Wrapper (Windows), Verify (JDK 17), Verify (JDK 21), and DSDL generator reproducibility on Windows and Ubuntu.
 
 Build evidence is local only. No hardware, external-node interoperability, performance, or complete conformance test has been performed.
 
@@ -59,6 +59,6 @@ Build evidence is local only. No hardware, external-node interoperability, perfo
 ## Remaining verification
 
 - [x] Review the final complete local diff.
-- [x] Run the full repository suite after final edits; 53 tests passed.
-- [ ] Hosted CI checks.
+- [x] Run the full repository suite after final edits; 57 tests passed.
+- [x] Hosted CI checks passed on head `a2edcc388a03aa4b92c31519703bd779cf836856`.
 - [ ] Integrate the reviewed change through the project workflow. Do not merge this step directly to `main` without review.
