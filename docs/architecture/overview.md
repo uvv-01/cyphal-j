@@ -18,7 +18,7 @@ Node lifecycle / orchestration
 Message and service layer
     |
 Version-aware protocol processing
-    |-- v1.0 compatibility path
+    |-- v1.0 compatibility path (messages and services over CAN)
     |-- v1.1 forward-compatibility path (separate)
     |
 Transfer engine
@@ -38,13 +38,15 @@ Transport-neutral CAN frame driver contract (implemented)
 
 - **Public API:** stable user-facing contracts; keep it small until real use cases validate it.
 - **Node lifecycle:** node identity/configuration, start/stop and composition.
-- **Message/service layer:** publish/subscribe and request/response abstractions.
+- **Message/service layer:** `CyphalMessageNode` is the shared CAN endpoint for publish/subscribe and request/response. It owns the single driver polling loop so the two APIs do not compete for frames.
 - **Protocol processing:** Cyphal semantics and version-specific rules.
 - **Transfer engine:** framing, transfer state, reassembly and validation.
-- **CAN transport:** Cyphal/CAN v1.0 29-bit message/service identifier mapping is implemented in Step 3.3; transfer framing and transport engine remain future work.
+- **CAN transport:** Cyphal/CAN v1.0 message and service identifier mapping is implemented in Step 3.3; transfer framing is implemented in Step 3.5; message publication/subscription is integrated by Step 3.6; service request/response is implemented in Step 3.7 on the same polling endpoint.
 - **Driver contract:** frame-level send/receive, capabilities and error reporting; implemented in Step 3.2.
 - **Identifier mapping:** message/service CAN ID encoding/decoding, including reserved-bit semantics; implemented in Step 3.3.
 - **In-memory driver:** deterministic synchronous frame fan-out and bounded receive queues; implemented for software tests only.
+- **Service sessions:** outgoing request counters are scoped by (server node-ID, service-ID); incoming requests are deduplicated and ordered per client/service session; responses are matched by server/service/Transfer-ID with no response-order restriction and temporary multi-frame response reassembly slots are cleaned up immediately after completion/failure.
+- **Node shutdown:** `CyphalMessageNode` implements `AutoCloseable` with an idempotent `close()` that fails pending calls with `IllegalStateException`, clears receive/assembly buffers, disables subsequent `poll()` and new submissions/registrations, and leaves the caller-owned `CanDriver` lifecycle to the caller.
 - **Platform adapter:** native or OS-specific CAN frame I/O, timestamps, filters and hardware errors; future work.
 
 The portable Java protocol engine owns protocol semantics. Native code, if needed, owns only platform-specific frame I/O and related hardware integration.
@@ -82,3 +84,11 @@ See:
 - ADR-012 — transport-neutral CAN frame driver contract.
 
 Changes to these boundaries should be discussed and recorded in an ADR when they materially affect portability, protocol ownership, public APIs, or runtime integration.
+
+## Step 3.7 service processing
+
+The service API is exposed by the existing `CyphalMessageNode`, preserving one `poll()` owner per driver and keeping message subscribers operational alongside service clients and handlers. Requests and responses carry opaque serialized bytes. The endpoint reuses `CanTransferCodec` for framing and CRC; it does not serialize DSDL types.
+
+Service response matching uses the exact server node-ID, service-ID, and echoed Transfer-ID. Responses are independent pending transactions and may complete out of request order; the receiver therefore does not apply message sequence ordering to responses. Request receive sessions retain ordering and duplicate state (with `reorderedTransfers` remaining message-only, while held/stale service requests are tracked via `bufferedTransfers` and `serviceStaleRequests`). Pending calls, service receive sessions, shared in-flight/buffered assemblies (with unified oldest-assembly eviction across messages and services), per-transfer frames, and payload sizes have explicit configured limits.
+
+See the [service request/response guide](../development/CYPHAL-CAN-SERVICE-REQUEST-RESPONSE.md), [ADR-016](../../design/decisions/ADR-016-service-request-response.md), and [Step 3.7 report](../../research/phase-3/step-3.7-service-request-response.md). This is an initial service implementation, not a claim of full Cyphal conformance, hardware validation, or external-node interoperability.
