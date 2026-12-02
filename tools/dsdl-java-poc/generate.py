@@ -25,7 +25,7 @@ JAVA_RESERVED_WORDS = frozenset(
     with yield record sealed permits var""".split()
 )
 GENERATED_METHOD_NAMES = frozenset(
-    "serialize deserialize toString hashCode equals getClass wait notify notifyAll clone finalize".split()
+    "serialize deserialize serializedSize toString hashCode equals getClass wait notify notifyAll clone finalize".split()
 )
 
 
@@ -41,6 +41,8 @@ class Field:
     minimum: int
     maximum: int
     array_length: Optional[int] = None
+    max_length: Optional[int] = None
+    length_bit_length: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,10 @@ class Type:
     type_name: str
     source_path: str
     serialized_size: int
+    min_serialized_size: int
+    max_serialized_size: int
+    has_variable_fields: bool
+    fixed_bit_length: int
     fields: tuple[Field, ...]
 
 
@@ -57,9 +63,11 @@ def _describe_integer_field(
     field_name: str,
     data_type: pydsdl.SerializableType,
     array_length: Optional[int] = None,
+    max_length: Optional[int] = None,
+    length_bit_length: Optional[int] = None,
 ) -> Field:
     if not isinstance(data_type, (pydsdl.SignedIntegerType, pydsdl.UnsignedIntegerType)):
-        kind = "array element" if array_length is not None else "field"
+        kind = "array element" if (array_length is not None or max_length is not None) else "field"
         raise ValueError(
             f"Only fixed-width integer {kind}s are supported in this PoC: "
             f"{dsdl_type.full_name}.{field_name} ({data_type})"
@@ -81,6 +89,8 @@ def _describe_integer_field(
         minimum=int(data_type.inclusive_value_range.min),
         maximum=int(data_type.inclusive_value_range.max),
         array_length=array_length,
+        max_length=max_length,
+        length_bit_length=length_bit_length,
     )
 
 
@@ -111,9 +121,9 @@ def describe_type(dsdl_type: pydsdl.CompositeType) -> Type:
                     f"Only 1-bit-aligned fixed-length arrays are supported in this PoC: "
                     f"{dsdl_type.full_name}.{attribute.name} ({data_type.alignment_requirement}-bit alignment)"
                 )
-            if data_type.capacity < 1:
+            if data_type.capacity < 1 or data_type.capacity > 0x7FFFFFFF:
                 raise ValueError(
-                    f"Fixed-length array capacity must be positive: "
+                    f"Fixed-length array capacity out of supported Java bounds: "
                     f"{dsdl_type.full_name}.{attribute.name} ({data_type.capacity})"
                 )
             fields.append(
@@ -124,25 +134,73 @@ def describe_type(dsdl_type: pydsdl.CompositeType) -> Type:
                     array_length=int(data_type.capacity),
                 )
             )
+        elif isinstance(data_type, pydsdl.VariableLengthArrayType):
+            if attribute.name in GENERATED_METHOD_NAMES:
+                raise ValueError(
+                    f"Array field name collides with generated/Object method name: {attribute.name!r}"
+                )
+            if data_type.alignment_requirement != 1:
+                raise ValueError(
+                    f"Only 1-bit-aligned variable-length arrays are supported in this PoC: "
+                    f"{dsdl_type.full_name}.{attribute.name} ({data_type.alignment_requirement}-bit alignment)"
+                )
+            if data_type.capacity < 1 or data_type.capacity > 0x7FFFFFFF:
+                raise ValueError(
+                    f"Variable-length array capacity out of supported Java bounds: "
+                    f"{dsdl_type.full_name}.{attribute.name} ({data_type.capacity})"
+                )
+            length_field = data_type.length_field_type
+            if not isinstance(length_field, pydsdl.UnsignedIntegerType) or length_field.bit_length not in (8, 16, 32, 64):
+                raise ValueError(
+                    f"Unsupported variable-length array prefix type: "
+                    f"{dsdl_type.full_name}.{attribute.name} ({length_field})"
+                )
+            fields.append(
+                _describe_integer_field(
+                    dsdl_type,
+                    attribute.name,
+                    data_type.element_type,
+                    max_length=int(data_type.capacity),
+                    length_bit_length=int(length_field.bit_length),
+                )
+            )
         else:
             fields.append(_describe_integer_field(dsdl_type, attribute.name, data_type))
 
-    total_bits = sum(
+    has_variable_fields = any(field.max_length is not None for field in fields)
+    fixed_bit_length = sum(
         field.bit_length * (field.array_length if field.array_length is not None else 1)
         for field in fields
+        if field.max_length is None
     )
-    serialized_size = (total_bits + 7) // 8
-    padded_bits = serialized_size * 8
-    if int(dsdl_type.bit_length_set.min) != padded_bits or int(dsdl_type.bit_length_set.max) != padded_bits:
+    min_bits = fixed_bit_length + sum(
+        field.length_bit_length for field in fields if field.max_length is not None
+    )
+    max_bits = fixed_bit_length + sum(
+        field.length_bit_length + field.max_length * field.bit_length
+        for field in fields
+        if field.max_length is not None
+    )
+    if max_bits > 0x7FFFFFFF:
+        raise ValueError(
+            f"Maximum bit length exceeds Java int offset bounds for {dsdl_type.full_name}: {max_bits}"
+        )
+    min_serialized_size = (min_bits + 7) // 8
+    max_serialized_size = (max_bits + 7) // 8
+    if int(dsdl_type.bit_length_set.min) != min_serialized_size * 8 or int(dsdl_type.bit_length_set.max) != max_serialized_size * 8:
         raise ValueError(
             f"Unexpected bit length set for {dsdl_type.full_name}: "
-            f"expected {padded_bits} bits, got {dsdl_type.bit_length_set}"
+            f"expected [{min_serialized_size * 8}, {max_serialized_size * 8}], got {dsdl_type.bit_length_set}"
         )
     return Type(
         package_name=package_name,
         type_name=type_name,
         source_path=dsdl_type.source_file_path.name,
-        serialized_size=serialized_size,
+        serialized_size=max_serialized_size,
+        min_serialized_size=min_serialized_size,
+        max_serialized_size=max_serialized_size,
+        has_variable_fields=has_variable_fields,
+        fixed_bit_length=fixed_bit_length,
         fields=tuple(fields),
     )
 

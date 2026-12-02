@@ -10,6 +10,7 @@ public final class PocVerification {
         verifyFixedPrimitives();
         verifyNonAligned();
         verifyFixedArrays();
+        verifyVariableArrays();
         verifyImplicitZeroExtension();
         verifyFailures();
         System.out.println("Java PoC verification passed.");
@@ -153,6 +154,82 @@ public final class PocVerification {
         byte[] f3Excess = hex("ad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b014ff");
         FixedArrays f3DecodedExcess = FixedArrays.deserialize(f3Excess);
         check(f3DecodedExcess.trailing == 165, "F3 excess trailing bytes are ignored");
+
+        VariableArrays f4Truncated = VariableArrays.deserialize(hex("05"));
+        check(f4Truncated.head == 5, "F4 truncated preserves head");
+        check(f4Truncated.small_signed().length == 0, "F4 truncated zero-extends empty length prefixes");
+        check(f4Truncated.many_bits().length == 0, "F4 truncated zero-extends 16-bit empty length prefix");
+        check(f4Truncated.tail == 0, "F4 truncated zero-extends tail");
+
+        byte[] f4Excess = hex("1d80e009f0ea4804e059d1480400000000460024495affaa");
+        VariableArrays f4DecodedExcess = VariableArrays.deserialize(f4Excess);
+        check(Arrays.equals(new long[] {-16, 0, 15}, f4DecodedExcess.small_signed()), "F4 excess trailing bytes preserve payload");
+        check(f4DecodedExcess.tail == 11, "F4 excess trailing bytes are ignored");
+    }
+
+    private static void verifyVariableArrays() {
+        check(VariableArrays.MIN_SERIALIZED_SIZE == 7, "F4 minimum serialized size");
+        check(VariableArrays.MAX_SERIALIZED_SIZE == 58, "F4 maximum serialized size");
+
+        VariableArrays empty = new VariableArrays(
+                0, new long[0], new long[0], new long[0], new long[0], new long[0], 0);
+        check(empty.serializedSize() == 7, "F4 empty serializedSize()");
+        byte[] emptyBytes = empty.serialize();
+        check(Arrays.equals(hex("00000000000000"), emptyBytes), "F4 empty reference vector");
+        VariableArrays emptyDecoded = VariableArrays.deserialize(emptyBytes);
+        check(emptyDecoded.head == 0 && emptyDecoded.tail == 0, "F4 empty scalars");
+        check(emptyDecoded.small_signed().length == 0 && emptyDecoded.many_bits().length == 0, "F4 empty arrays");
+
+        long[] inputSmallSigned = new long[] {-16, 0, 15};
+        long[] inputCrossing = new long[] {2748, 291};
+        long[] inputWide = new long[] {305419896L};
+        long[] inputSigned32 = new long[] {-2147483648L};
+        long[] inputManyBits = new long[] {1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
+
+        VariableArrays partial = new VariableArrays(
+                5, inputSmallSigned, inputCrossing, inputWide, inputSigned32, inputManyBits, 11);
+        inputSmallSigned[0] = 9;
+        long[] exposedSmall = partial.small_signed();
+        check(exposedSmall[0] == -16, "F4 defensive copy isolates constructor array");
+        exposedSmall[1] = 12;
+        check(partial.small_signed()[1] == 0, "F4 defensive copy isolates accessor array");
+
+        check(partial.serializedSize() == 22, "F4 partial serializedSize()");
+        byte[] partialBytes = partial.serialize();
+        byte[] partialExpected = hex("1d80e009f0ea4804e059d1480400000000460024495a");
+        check(Arrays.equals(partialExpected, partialBytes), "F4 partial reference vector");
+
+        VariableArrays partialDecoded = VariableArrays.deserialize(partialExpected);
+        check(partialDecoded.head == 5, "F4 partial decoded head");
+        check(Arrays.equals(new long[] {-16, 0, 15}, partialDecoded.small_signed()), "F4 partial small_signed");
+        check(Arrays.equals(new long[] {2748, 291}, partialDecoded.crossing_unsigned()), "F4 partial crossing_unsigned");
+        check(Arrays.equals(new long[] {305419896L}, partialDecoded.wide_unsigned()), "F4 partial wide_unsigned");
+        check(Arrays.equals(new long[] {-2147483648L}, partialDecoded.single_signed_32()), "F4 partial single_signed_32");
+        check(Arrays.equals(inputManyBits, partialDecoded.many_bits()), "F4 partial many_bits");
+        check(partialDecoded.tail == 11, "F4 partial decoded tail");
+
+        long[] fullManyBits = new long[256];
+        for (int i = 0; i < fullManyBits.length; i++) {
+            fullManyBits[i] = (i % 2 == 0) ? 1L : 0L;
+        }
+        VariableArrays full = new VariableArrays(
+                7,
+                new long[] {-16, -1, 7, 15},
+                new long[] {4095, 0, 1365},
+                new long[] {0L, 4294967295L},
+                new long[] {2147483647L},
+                fullManyBits,
+                15);
+        check(full.serializedSize() == 58, "F4 full serializedSize()");
+        byte[] fullExpected = hex(
+                "2780ffbc81ff0780aa1200000000f8ffffff0ff8ffffff0308a8"
+                        + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa7a");
+        byte[] fullBytes = full.serialize();
+        check(Arrays.equals(fullExpected, fullBytes), "F4 full reference vector");
+        VariableArrays fullDecoded = VariableArrays.deserialize(fullExpected);
+        check(Arrays.equals(new long[] {0L, 4294967295L}, fullDecoded.wide_unsigned()), "F4 full uint32 bounds");
+        check(Arrays.equals(fullManyBits, fullDecoded.many_bits()), "F4 full 256-bit variable array");
+        check(fullDecoded.tail == 15, "F4 full decoded tail");
     }
 
     private static void verifyFailures() {
@@ -206,6 +283,40 @@ public final class PocVerification {
         Arrays.fill(f3Larger, (byte) 0x5A);
         validForSize.serialize(f3Larger);
         check(f3Larger[f3Larger.length - 1] == (byte) 0x5A, "F3 serialization leaves trailing output alone");
+
+        // F4 null array, length > capacity, element-range, encoded length, and output buffer validations.
+        expectNullPointer(() -> new VariableArrays(
+                0, null, new long[0], new long[0], new long[0], new long[0], 0), "F4 null array");
+        expectIllegalArgument(() -> new VariableArrays(
+                0, new long[] {0, 0, 0, 0, 0}, new long[0], new long[0], new long[0], new long[0], 0),
+                "F4 array exceeds capacity");
+        expectIllegalArgument(() -> new VariableArrays(
+                0, new long[] {-17}, new long[0], new long[0], new long[0], new long[0], 0),
+                "F4 int5 element below min");
+        expectIllegalArgument(() -> new VariableArrays(
+                0, new long[] {16}, new long[0], new long[0], new long[0], new long[0], 0),
+                "F4 int5 element above max");
+        expectIllegalArgument(() -> new VariableArrays(
+                0, new long[0], new long[0], new long[] {0x1_0000_0000L}, new long[0], new long[0], 0),
+                "F4 uint32 element above max");
+        expectIllegalArgument(() -> new VariableArrays(
+                0, new long[0], new long[0], new long[0], new long[] {-2147483649L}, new long[0], 0),
+                "F4 int32 element below min");
+        expectIllegalArgument(() -> new VariableArrays(
+                0, new long[0], new long[0], new long[0], new long[0], new long[] {2}, 0),
+                "F4 uint1 element above max");
+        expectIllegalArgument(() -> VariableArrays.deserialize(hex("2d000000000000")),
+                "F4 encoded length exceeds capacity");
+
+        VariableArrays validF4 = new VariableArrays(
+                5, new long[] {-16, 0, 15}, new long[] {2748}, new long[0], new long[0], new long[] {1, 0, 1}, 11);
+        byte[] f4TooSmall = new byte[validF4.serializedSize() - 1];
+        expectIllegalArgument(() -> validF4.serialize(f4TooSmall), "F4 insufficient output capacity");
+
+        byte[] f4Larger = new byte[validF4.serializedSize() + 1];
+        Arrays.fill(f4Larger, (byte) 0x5A);
+        validF4.serialize(f4Larger);
+        check(f4Larger[f4Larger.length - 1] == (byte) 0x5A, "F4 serialization leaves trailing output alone");
     }
 
     private static byte[] hex(String value) {
