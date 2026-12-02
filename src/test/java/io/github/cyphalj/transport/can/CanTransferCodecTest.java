@@ -76,9 +76,9 @@ class CanTransferCodecTest {
         assertThrows(IllegalArgumentException.class, () -> CanTransferCodec.decode(changedId));
     }
 
-    @Test void rejectsStandardIdentifierAndInvalidTransferId() {
+    @Test void rejectsOutOfRangeIdentifierAndInvalidTransferId() {
         assertThrows(IllegalArgumentException.class,
-                () -> CanTransferCodec.encode(0x7FF, CanFrame.Format.CLASSIC, new byte[0], 0));
+                () -> CanTransferCodec.encode(0x20000000, CanFrame.Format.CLASSIC, new byte[0], 0));
         assertThrows(IllegalArgumentException.class,
                 () -> CanTransferCodec.encode(CAN_ID, CanFrame.Format.CLASSIC, new byte[0], 32));
         CanFrame standard = new CanFrame(1, false, CanFrame.Format.CLASSIC, new byte[] {(byte) 0xE0}, -1);
