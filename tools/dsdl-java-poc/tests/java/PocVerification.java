@@ -11,6 +11,10 @@ public final class PocVerification {
         verifyNonAligned();
         verifyFixedArrays();
         verifyVariableArrays();
+        verifyNestedComposites();
+        verifyTaggedUnions();
+        verifyDelimitedComposites();
+        verifyServiceTypes();
         verifyImplicitZeroExtension();
         verifyFailures();
         System.out.println("Java PoC verification passed.");
@@ -165,6 +169,212 @@ public final class PocVerification {
         VariableArrays f4DecodedExcess = VariableArrays.deserialize(f4Excess);
         check(Arrays.equals(new long[] {-16, 0, 15}, f4DecodedExcess.small_signed()), "F4 excess trailing bytes preserve payload");
         check(f4DecodedExcess.tail == 11, "F4 excess trailing bytes are ignored");
+
+        NestedComposite f5Truncated = NestedComposite.deserialize(hex("05d3"));
+        check(f5Truncated.tag == 5, "F5 truncated preserves head tag");
+        check(f5Truncated.primary.level == 19 && f5Truncated.primary.delta == 6, "F5 truncated zero-extends partial nested struct");
+        check(f5Truncated.middle == 0 && f5Truncated.tail == 0, "F5 truncated zero-extends middle and tail");
+        check(f5Truncated.dynamic.small_signed().length == 0, "F5 truncated zero-extends nested variable arrays");
+
+        byte[] f5Excess = hex(
+                "05d3fa150bad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b014"
+                        + "1d80e009f0ea4804e059d1480400000000460024495a03aabb");
+        NestedComposite f5DecodedExcess = NestedComposite.deserialize(f5Excess);
+        check(f5DecodedExcess.tail == 3, "F5 excess trailing bytes are ignored");
+
+        TaggedUnion f6Truncated = TaggedUnion.deserialize(hex("04d3"));
+        check(f6Truncated.isNestedLeaf(), "F6 truncated preserves selected variant");
+        check(f6Truncated.nested_leaf().level == 19 && f6Truncated.nested_leaf().delta == 6,
+                "F6 truncated zero-extends selected nested alternative");
+
+        TaggedUnion f6Excess = TaggedUnion.deserialize(hex("001faabbcc"));
+        check(f6Excess.isSmallBits() && f6Excess.small_bits() == 31, "F6 excess trailing bytes are ignored");
+
+        // F7 top-level delimited truncation & excess trailing bytes:
+        DelimitedPayload f7TopTrunc = DelimitedPayload.deserialize(hex("12"));
+        check(f7TopTrunc.code == 18 && f7TopTrunc.samples().length == 0, "F7 top-level truncated zero-extends");
+
+        DelimitedPayload f7TopExcess = DelimitedPayload.deserialize(hex("12015634deadbeef"));
+        check(f7TopExcess.code == 18 && Arrays.equals(new long[] {13398}, f7TopExcess.samples()),
+                "F7 top-level excess trailing bytes are ignored");
+
+        // F7 nested delimited short delimiter (bounded decoding stops at delimiter length before parent tail):
+        DelimitedHolder f7ShortDelim = DelimitedHolder.deserialize(hex("05010000001209"));
+        check(f7ShortDelim.head == 5 && f7ShortDelim.payload.code == 18
+                && f7ShortDelim.payload.samples().length == 0 && f7ShortDelim.tail == 9,
+                "F7 nested short delimiter=1 zero-extends inner payload without corrupting parent tail");
+
+        DelimitedHolder f7ZeroDelim = DelimitedHolder.deserialize(hex("050000000009"));
+        check(f7ZeroDelim.head == 5 && f7ZeroDelim.payload.code == 0
+                && f7ZeroDelim.payload.samples().length == 0 && f7ZeroDelim.tail == 9,
+                "F7 nested zero delimiter=0 zero-extends inner payload");
+
+        // F7 nested extra bytes inside delimiter header (extent compatibility) + excess after outer struct:
+        DelimitedHolder f7ExtraInDelim = DelimitedHolder.deserialize(hex("050600000012015634aabb09ccdd"));
+        check(f7ExtraInDelim.head == 5 && f7ExtraInDelim.payload.code == 18
+                && Arrays.equals(new long[] {13398}, f7ExtraInDelim.payload.samples())
+                && f7ExtraInDelim.tail == 9,
+                "F7 extra bytes inside delimiter header are skipped before reading parent tail");
+
+        // F8 service request/response truncation & excess trailing bytes:
+        ServiceEchoRequest f8ReqTrunc = ServiceEchoRequest.deserialize(hex("15d3"));
+        check(f8ReqTrunc.command == 21 && f8ReqTrunc.item.level == 19
+                && f8ReqTrunc.item.delta == 6 && f8ReqTrunc.arguments().length == 0,
+                "F8 request truncated zero-extends nested leaf and var array length");
+
+        ServiceEchoResponse f8ResTrunc = ServiceEchoResponse.deserialize(hex("c887"));
+        check(f8ResTrunc.status == 200 && f8ResTrunc.echoed.level == 7
+                && f8ResTrunc.echoed.delta == 4 && f8ResTrunc.data().length == 0,
+                "F8 response truncated zero-extends nested leaf and var array length");
+
+        ServiceEchoRequest f8ReqExcess = ServiceEchoRequest.deserialize(hex("15d3fa1502bc3a12ff99"));
+        check(Arrays.equals(new long[] {2748, 291}, f8ReqExcess.arguments()), "F8 request excess bytes ignored");
+
+        ServiceEchoResponse f8ResExcess = ServiceEchoResponse.deserialize(hex("c8870c31030a141eff99"));
+        check(Arrays.equals(new long[] {10, 20, 30}, f8ResExcess.data()), "F8 response excess bytes ignored");
+    }
+
+    private static void verifyServiceTypes() {
+        check(ServiceEchoRequest.MIN_SERIALIZED_SIZE == 5, "F8 request min serialized size");
+        check(ServiceEchoRequest.MAX_SERIALIZED_SIZE == 8, "F8 request max serialized size");
+        check(ServiceEchoResponse.EXTENT_BYTES == 24, "F8 response extent bytes");
+        check(ServiceEchoResponse.MIN_SERIALIZED_SIZE == 5, "F8 response min serialized size");
+        check(ServiceEchoResponse.MAX_SERIALIZED_SIZE == 9, "F8 response max serialized size");
+
+        NestedLeaf reqLeaf = new NestedLeaf(19, -42, new long[] {5, 2});
+        ServiceEchoRequest request = new ServiceEchoRequest(21, reqLeaf, new long[] {2748, 291});
+        check(request.serializedSize() == 8, "F8 request serializedSize()");
+        byte[] reqBytes = request.serialize();
+        check(Arrays.equals(hex("15d3fa1502bc3a12"), reqBytes), "F8 request reference vector");
+        ServiceEchoRequest reqDecoded = ServiceEchoRequest.deserialize(reqBytes);
+        check(reqDecoded.command == 21 && reqDecoded.item.delta == -42, "F8 request decode scalars & nested");
+        check(Arrays.equals(new long[] {2748, 291}, reqDecoded.arguments()), "F8 request decode arguments");
+
+        NestedLeaf resLeaf = new NestedLeaf(7, 100, new long[] {1, 6});
+        ServiceEchoResponse response = new ServiceEchoResponse(200, resLeaf, new long[] {10, 20, 30});
+        check(response.serializedSize() == 8, "F8 response serializedSize()");
+        byte[] resBytes = response.serialize();
+        check(Arrays.equals(hex("c8870c31030a141e"), resBytes), "F8 response reference vector");
+        ServiceEchoResponse resDecoded = ServiceEchoResponse.deserialize(resBytes);
+        check(resDecoded.status == 200 && resDecoded.echoed.delta == 100, "F8 response decode scalars & nested");
+        check(Arrays.equals(new long[] {10, 20, 30}, resDecoded.data()), "F8 response decode data");
+    }
+
+    private static void verifyDelimitedComposites() {
+        check(DelimitedPayload.EXTENT_BYTES == 16, "F7 DelimitedPayload extent bytes");
+        check(DelimitedPayload.MIN_SERIALIZED_SIZE == 2, "F7 DelimitedPayload min serialized size");
+        check(DelimitedPayload.MAX_SERIALIZED_SIZE == 6, "F7 DelimitedPayload max serialized size");
+        check(DelimitedHolder.MIN_SERIALIZED_SIZE == 6, "F7 DelimitedHolder min serialized size");
+        check(DelimitedHolder.MAX_SERIALIZED_SIZE == 22, "F7 DelimitedHolder max serialized size");
+
+        // Top-level serialization emits NO 32-bit delimiter header:
+        DelimitedPayload normalPayload = new DelimitedPayload(18, new long[] {13398});
+        byte[] topNormal = normalPayload.serialize();
+        check(normalPayload.serializedSize() == 4 && Arrays.equals(hex("12015634"), topNormal),
+                "F7 top-level delimited payload omits delimiter header");
+        DelimitedPayload topNormalDecoded = DelimitedPayload.deserialize(topNormal);
+        check(topNormalDecoded.code == 18 && Arrays.equals(new long[] {13398}, topNormalDecoded.samples()),
+                "F7 top-level normal round-trip");
+
+        DelimitedPayload maxPayload = new DelimitedPayload(255, new long[] {1, 65535});
+        byte[] topMax = maxPayload.serialize();
+        check(maxPayload.serializedSize() == 6 && Arrays.equals(hex("ff020100ffff"), topMax),
+                "F7 top-level max payload reference vector");
+
+        // Nested serialization emits 32-bit unsigned delimiter header:
+        DelimitedHolder holderNormal = new DelimitedHolder(5, normalPayload, 9);
+        byte[] nestedNormal = holderNormal.serialize();
+        check(holderNormal.serializedSize() == 10 && Arrays.equals(hex("05040000001201563409"), nestedNormal),
+                "F7 nested delimited includes 32-bit delimiter header");
+        DelimitedHolder nestedNormalDecoded = DelimitedHolder.deserialize(nestedNormal);
+        check(nestedNormalDecoded.head == 5 && nestedNormalDecoded.payload.code == 18
+                && Arrays.equals(new long[] {13398}, nestedNormalDecoded.payload.samples())
+                && nestedNormalDecoded.tail == 9,
+                "F7 nested normal round-trip");
+
+        DelimitedHolder holderMax = new DelimitedHolder(7, maxPayload, 15);
+        byte[] nestedMax = holderMax.serialize();
+        check(holderMax.serializedSize() == 12 && Arrays.equals(hex("0706000000ff020100ffff0f"), nestedMax),
+                "F7 nested max payload reference vector");
+    }
+
+    private static void verifyTaggedUnions() {
+        check(TaggedUnion.TAG_BIT_LENGTH == 8, "F6 union tag bit length");
+        check(TaggedUnion.MIN_SERIALIZED_SIZE == 2, "F6 union min serialized size");
+        check(TaggedUnion.MAX_SERIALIZED_SIZE == 5, "F6 union max serialized size");
+
+        TaggedUnion smallMin = TaggedUnion.ofSmallBits(0);
+        check(smallMin.serializedSize() == 2, "F6 small_bits serializedSize()");
+        check(Arrays.equals(hex("0000"), smallMin.serialize()), "F6 small_bits min vector");
+
+        TaggedUnion smallMax = TaggedUnion.ofSmallBits(31);
+        check(smallMax.tag() == 0 && smallMax.variant() == TaggedUnion.Variant.SMALL_BITS, "F6 variant tag 0");
+        check(smallMax.isSmallBits() && !smallMax.isSignedWord() && !smallMax.isWideValue(), "F6 variant predicates");
+        check(Arrays.equals(hex("001f"), smallMax.serialize()), "F6 small_bits max vector");
+        check(TaggedUnion.deserialize(hex("001f")).small_bits() == 31, "F6 small_bits decode");
+
+        TaggedUnion wordMin = TaggedUnion.ofSignedWord(-32768);
+        check(wordMin.serializedSize() == 3 && Arrays.equals(hex("010080"), wordMin.serialize()), "F6 int16 min vector");
+        check(TaggedUnion.deserialize(hex("010080")).signed_word() == -32768, "F6 int16 min decode");
+
+        TaggedUnion wordMax = TaggedUnion.ofSignedWord(32767);
+        check(Arrays.equals(hex("01ff7f"), wordMax.serialize()), "F6 int16 max vector");
+        check(TaggedUnion.deserialize(hex("01ff7f")).signed_word() == 32767, "F6 int16 max decode");
+
+        TaggedUnion wideMax = TaggedUnion.ofWideValue(4294967295L);
+        check(wideMax.serializedSize() == 5 && Arrays.equals(hex("02ffffffff"), wideMax.serialize()), "F6 uint32 max vector");
+        check(TaggedUnion.deserialize(hex("02ffffffff")).wide_value() == 4294967295L, "F6 uint32 max decode");
+
+        TaggedUnion emptyArray = TaggedUnion.ofVarNibbles(new long[0]);
+        check(emptyArray.serializedSize() == 2 && Arrays.equals(hex("0300"), emptyArray.serialize()), "F6 empty var array vector");
+
+        long[] inputNibbles = new long[] {5, 10, 15};
+        TaggedUnion varNibbles = TaggedUnion.ofVarNibbles(inputNibbles);
+        inputNibbles[0] = 0;
+        check(varNibbles.var_nibbles()[0] == 5, "F6 defensive copy on input array");
+        long[] copyOut = varNibbles.var_nibbles();
+        copyOut[1] = 0;
+        check(varNibbles.var_nibbles()[1] == 10, "F6 defensive copy on accessor array");
+        check(varNibbles.serializedSize() == 4 && Arrays.equals(hex("0303a50f"), varNibbles.serialize()), "F6 var_nibbles vector");
+        check(Arrays.equals(new long[] {5, 10, 15}, TaggedUnion.deserialize(hex("0303a50f")).var_nibbles()), "F6 var_nibbles decode");
+
+        TaggedUnion nested = TaggedUnion.ofNestedLeaf(new NestedLeaf(19, -42, new long[] {5, 2}));
+        check(nested.serializedSize() == 4 && Arrays.equals(hex("04d3fa15"), nested.serialize()), "F6 nested_leaf vector");
+        TaggedUnion nestedDecoded = TaggedUnion.deserialize(hex("04d3fa15"));
+        check(nestedDecoded.isNestedLeaf() && nestedDecoded.nested_leaf().delta == -42, "F6 nested_leaf decode");
+    }
+
+    private static void verifyNestedComposites() {
+        check(NestedLeaf.SERIALIZED_SIZE == 3, "F5 NestedLeaf fixed serialized size");
+        check(NestedComposite.MIN_SERIALIZED_SIZE == 37, "F5 NestedComposite min serialized size");
+        check(NestedComposite.MAX_SERIALIZED_SIZE == 88, "F5 NestedComposite max serialized size");
+
+        NestedLeaf leaf = new NestedLeaf(19, -42, new long[] {5, 2});
+        byte[] leafBytes = leaf.serialize();
+        check(Arrays.equals(hex("d3fa15"), leafBytes), "F5 NestedLeaf reference vector");
+        NestedLeaf leafDecoded = NestedLeaf.deserialize(leafBytes);
+        check(leafDecoded.level == 19 && leafDecoded.delta == -42, "F5 NestedLeaf round-trip scalars");
+        check(Arrays.equals(new long[] {5, 2}, leafDecoded.samples()), "F5 NestedLeaf round-trip array");
+
+        FixedArrays fixedArrays = FixedArrays.deserialize(hex("ad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b014"));
+        VariableArrays varArrays = VariableArrays.deserialize(hex("1d80e009f0ea4804e059d1480400000000460024495a"));
+        NestedComposite nested = new NestedComposite(5, leaf, 11, fixedArrays, varArrays, 3);
+        check(nested.serializedSize() == 52, "F5 NestedComposite serializedSize()");
+
+        byte[] expected = hex(
+                "05d3fa150bad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b014"
+                        + "1d80e009f0ea4804e059d1480400000000460024495a03");
+        byte[] actual = nested.serialize();
+        check(Arrays.equals(expected, actual), "F5 NestedComposite reference vector");
+
+        NestedComposite decoded = NestedComposite.deserialize(actual);
+        check(decoded.tag == 5, "F5 decoded tag");
+        check(decoded.primary.level == 19 && decoded.primary.delta == -42, "F5 decoded primary leaf");
+        check(Arrays.equals(new long[] {5, 2}, decoded.primary.samples()), "F5 decoded primary array");
+        check(decoded.middle == 11, "F5 decoded middle");
+        check(Arrays.equals(fixedArrays.crossing_unsigned(), decoded.arrays.crossing_unsigned()), "F5 decoded fixed arrays");
+        check(Arrays.equals(varArrays.many_bits(), decoded.dynamic.many_bits()), "F5 decoded dynamic arrays");
+        check(decoded.tail == 3, "F5 decoded tail");
     }
 
     private static void verifyVariableArrays() {
@@ -317,6 +527,50 @@ public final class PocVerification {
         Arrays.fill(f4Larger, (byte) 0x5A);
         validF4.serialize(f4Larger);
         check(f4Larger[f4Larger.length - 1] == (byte) 0x5A, "F4 serialization leaves trailing output alone");
+
+        // F5 null nested composite validation and output capacity checks.
+        NestedLeaf validLeaf = new NestedLeaf(0, 0, new long[] {0, 0});
+        FixedArrays validFixed = FixedArrays.deserialize(new byte[FixedArrays.SERIALIZED_SIZE]);
+        VariableArrays validVar = VariableArrays.deserialize(new byte[VariableArrays.MIN_SERIALIZED_SIZE]);
+        expectNullPointer(() -> new NestedComposite(0, null, 0, validFixed, validVar, 0), "F5 null primary");
+        expectNullPointer(() -> new NestedComposite(0, validLeaf, 0, null, validVar, 0), "F5 null arrays");
+        expectNullPointer(() -> new NestedComposite(0, validLeaf, 0, validFixed, null, 0), "F5 null dynamic");
+        NestedComposite validF5 = new NestedComposite(1, validLeaf, 2, validFixed, validVar, 3);
+        byte[] f5TooSmall = new byte[validF5.serializedSize() - 1];
+        expectIllegalArgument(() -> validF5.serialize(f5TooSmall), "F5 insufficient output capacity");
+
+        // F6 union validation: unselected alternatives, bounds, invalid tags, and insufficient buffer.
+        TaggedUnion activeSmall = TaggedUnion.ofSmallBits(7);
+        expectIllegalState(() -> activeSmall.signed_word(), "F6 reading unselected signed_word");
+        expectIllegalState(() -> activeSmall.wide_value(), "F6 reading unselected wide_value");
+        expectIllegalState(() -> activeSmall.var_nibbles(), "F6 reading unselected var_nibbles");
+        expectIllegalState(() -> activeSmall.nested_leaf(), "F6 reading unselected nested_leaf");
+        expectIllegalArgument(() -> TaggedUnion.ofSmallBits(32), "F6 small_bits above max");
+        expectIllegalArgument(() -> TaggedUnion.ofSignedWord(-32769), "F6 signed_word below min");
+        expectNullPointer(() -> TaggedUnion.ofVarNibbles(null), "F6 null array alternative");
+        expectNullPointer(() -> TaggedUnion.ofNestedLeaf(null), "F6 null nested alternative");
+        expectIllegalArgument(() -> TaggedUnion.deserialize(hex("050000")), "F6 invalid union tag 5");
+        expectIllegalArgument(() -> TaggedUnion.deserialize(hex("ff0000")), "F6 invalid union tag 255");
+        expectIllegalArgument(() -> activeSmall.serialize(new byte[1]), "F6 insufficient output capacity");
+
+        // F7 null delimited field, malformed delimiter lengths exceeding remaining payload, and insufficient buffer.
+        expectNullPointer(() -> new DelimitedHolder(0, null, 0), "F7 null delimited field");
+        expectIllegalArgument(() -> DelimitedHolder.deserialize(hex("0502")), "F7 truncated delimiter header with non-zero count");
+        expectIllegalArgument(() -> DelimitedHolder.deserialize(hex("05100000001201")), "F7 delimiter length exceeds remaining bytes");
+        expectIllegalArgument(() -> DelimitedHolder.deserialize(hex("05ffffffff1201")), "F7 0xFFFFFFFF delimiter overflows bounds");
+        DelimitedHolder validF7 = new DelimitedHolder(0, new DelimitedPayload(1, new long[0]), 0);
+        expectIllegalArgument(() -> validF7.serialize(new byte[validF7.serializedSize() - 1]), "F7 insufficient output capacity");
+
+        // F8 service request/response validations.
+        expectNullPointer(() -> new ServiceEchoRequest(0, null, new long[0]), "F8 null request nested item");
+        expectNullPointer(() -> new ServiceEchoResponse(0, null, new long[0]), "F8 null response nested echoed");
+        expectIllegalArgument(() -> new ServiceEchoRequest(32, validLeaf, new long[0]), "F8 command out of range");
+        expectIllegalArgument(() -> new ServiceEchoResponse(0, validLeaf, new long[] {1, 2, 3, 4, 5}),
+                "F8 response array exceeds capacity");
+        expectIllegalArgument(() -> ServiceEchoRequest.deserialize(hex("15d3fa150300")),
+                "F8 request encoded length exceeds capacity");
+        expectIllegalArgument(() -> ServiceEchoResponse.deserialize(hex("c8870c310500")),
+                "F8 response encoded length exceeds capacity");
     }
 
     private static byte[] hex(String value) {
@@ -342,6 +596,15 @@ public final class PocVerification {
             action.run();
             throw new AssertionError(label + " should fail");
         } catch (NullPointerException expected) {
+            // Expected validation failure.
+        }
+    }
+
+    private static void expectIllegalState(Runnable action, String label) {
+        try {
+            action.run();
+            throw new AssertionError(label + " should fail");
+        } catch (IllegalStateException expected) {
             // Expected validation failure.
         }
     }

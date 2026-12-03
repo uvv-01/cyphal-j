@@ -1,0 +1,9 @@
+@sealed
+uint5 command
+NestedLeaf.1.0 item
+uint12[<=2] arguments
+---
+uint8 status
+NestedLeaf.1.0 echoed
+uint8[<=4] data
+@extent 192

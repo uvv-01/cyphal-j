@@ -1,0 +1,4 @@
+@sealed
+uint5 level
+int11 delta
+uint3[2] samples

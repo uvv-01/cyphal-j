@@ -23,7 +23,14 @@ def vectors() -> dict:
 
 
 def parsed_types() -> dict[str, pydsdl.CompositeType]:
-    return {item.short_name: item for item in pydsdl.read_namespace(DEFAULT_DSDL)}
+    expanded: dict[str, pydsdl.CompositeType] = {}
+    for item in pydsdl.read_namespace(DEFAULT_DSDL):
+        if isinstance(item, pydsdl.ServiceType):
+            expanded[f"{item.short_name}Request"] = item.request_type
+            expanded[f"{item.short_name}Response"] = item.response_type
+        else:
+            expanded[item.short_name] = item
+    return expanded
 
 
 class GeneratorPocTests(unittest.TestCase):
@@ -88,8 +95,54 @@ class GeneratorPocTests(unittest.TestCase):
 
     def test_supported_type_mapping_is_explicit(self) -> None:
         types = {item.type_name: item for item in load_types(DEFAULT_DSDL)}
-        self.assertEqual(set(types), {"FixedPrimitives", "NonAligned", "FixedArrays", "VariableArrays"})
-        self.assertTrue(all(all(field.bit_length <= 32 for field in item.fields) for item in types.values()))
+        self.assertEqual(
+            set(types),
+            {
+                "FixedPrimitives",
+                "NonAligned",
+                "FixedArrays",
+                "VariableArrays",
+                "NestedLeaf",
+                "NestedComposite",
+                "TaggedUnion",
+                "DelimitedPayload",
+                "DelimitedHolder",
+                "ServiceEchoRequest",
+                "ServiceEchoResponse",
+            },
+        )
+        self.assertTrue(
+            all(
+                all(field.bit_length is None or field.bit_length <= 32 for field in item.fields)
+                for item in types.values()
+            )
+        )
+        service_req = types["ServiceEchoRequest"]
+        service_res = types["ServiceEchoResponse"]
+        self.assertFalse(service_req.is_delimited)
+        self.assertEqual((service_req.min_serialized_size, service_req.max_serialized_size), (5, 8))
+        self.assertTrue(service_res.is_delimited)
+        self.assertEqual(service_res.extent_bytes, 24)
+        self.assertEqual((service_res.min_serialized_size, service_res.max_serialized_size), (5, 9))
+        delimited_payload = types["DelimitedPayload"]
+        self.assertTrue(delimited_payload.is_delimited)
+        self.assertEqual(delimited_payload.extent_bytes, 16)
+        self.assertEqual(delimited_payload.min_serialized_size, 2)
+        self.assertEqual(delimited_payload.max_serialized_size, 6)
+        delimited_holder = types["DelimitedHolder"]
+        self.assertFalse(delimited_holder.is_delimited)
+        self.assertEqual(delimited_holder.min_serialized_size, 6)
+        self.assertEqual(delimited_holder.max_serialized_size, 22)
+        tagged_union = types["TaggedUnion"]
+        self.assertTrue(tagged_union.is_union)
+        self.assertEqual(tagged_union.tag_bit_length, 8)
+        self.assertEqual(tagged_union.min_serialized_size, 2)
+        self.assertEqual(tagged_union.max_serialized_size, 5)
+        nested_composite = types["NestedComposite"]
+        self.assertTrue(nested_composite.has_variable_fields)
+        self.assertTrue(nested_composite.has_composite_fields)
+        self.assertEqual(nested_composite.min_serialized_size, 37)
+        self.assertEqual(nested_composite.max_serialized_size, 88)
         fixed_arrays = types["FixedArrays"]
         self.assertFalse(fixed_arrays.has_variable_fields)
         self.assertEqual(fixed_arrays.serialized_size, 24)
@@ -259,8 +312,124 @@ class GeneratorPocTests(unittest.TestCase):
             executed = subprocess.run([java, "-cp", str(classes), "poc.WidePrefixCheck"], check=False, capture_output=True, text=True)
             self.assertEqual(executed.returncode, 0, executed.stdout + executed.stderr)
 
+    def test_f5_nested_fixed_structure_alignment_and_round_trip(self) -> None:
+        nested_composite = parsed_types()["NestedComposite"]
+        raw = bytes.fromhex(vectors()["NestedComposite"]["hex"])
+        truncated = pydsdl.deserialize(nested_composite, raw[:2])
+        self.assertEqual(truncated["tag"], 5)
+        self.assertEqual(truncated["primary"], {"level": 19, "delta": 6, "samples": [0, 0]})
+        self.assertEqual(truncated["dynamic"]["small_signed"], [])
+
+        with tempfile.TemporaryDirectory() as temporary:
+            temp_path = Path(temporary)
+            ns_dir = temp_path / "poc"
+            ns_dir.mkdir()
+            (ns_dir / "Leaf.1.0.dsdl").write_text("@sealed\nuint5 a\nint11 b\n", encoding="utf-8")
+            (ns_dir / "Holder.1.0.dsdl").write_text("@sealed\nuint3 tag\nLeaf.1.0 leaf\nuint4 tail\n", encoding="utf-8")
+            generated = generate(ns_dir, temp_path / "gen")
+            self.assertEqual(len(generated), 2)
+            holder_type = [t for t in pydsdl.read_namespace(str(ns_dir), []) if t.short_name == "Holder"][0]
+            sample = {"tag": 5, "leaf": {"a": 19, "b": -42}, "tail": 11}
+            expected = pydsdl.serialize(holder_type, sample)
+
+            javac = shutil.which("javac")
+            java = shutil.which("java")
+            self.assertIsNotNone(javac)
+            self.assertIsNotNone(java)
+            driver = temp_path / "HolderCheck.java"
+            driver.write_text(
+                "\n".join(
+                    [
+                        "package poc;",
+                        "import java.util.Arrays;",
+                        "public final class HolderCheck {",
+                        "    public static void main(String[] args) {",
+                        "        if (Holder.SERIALIZED_SIZE != 4) throw new AssertionError(\"size mismatch\");",
+                        "        Holder msg = new Holder(5, new Leaf(19, -42), 11);",
+                        "        byte[] actual = msg.serialize();",
+                        f"        byte[] expected = new byte[] {{{', '.join(str(b if b < 128 else b - 256) for b in expected)}}};",
+                        "        if (!Arrays.equals(actual, expected)) throw new AssertionError(\"bytes mismatch\");",
+                        "        Holder decoded = Holder.deserialize(actual);",
+                        "        if (decoded.tag != 5 || decoded.leaf.a != 19 || decoded.leaf.b != -42 || decoded.tail != 11) {",
+                        "            throw new AssertionError(\"decode mismatch\");",
+                        "        }",
+                        "    }",
+                        "}",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            classes = temp_path / "classes"
+            classes.mkdir()
+            compiled = subprocess.run(
+                [javac, "--release", "17", "-d", str(classes), str(POC_DIR / "src/main/java/poc/BitCodec.java"), *(str(p) for p in generated), str(driver)],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
+            executed = subprocess.run([java, "-cp", str(classes), "poc.HolderCheck"], check=False, capture_output=True, text=True)
+            self.assertEqual(executed.returncode, 0, executed.stdout + executed.stderr)
+
+    def test_f6_union_alternatives_and_invalid_tags_match_pydsdl_reference(self) -> None:
+        tagged_union = parsed_types()["TaggedUnion"]
+        cases = [
+            ({"small_bits": 0}, "0000"),
+            ({"small_bits": 31}, "001f"),
+            ({"signed_word": -32768}, "010080"),
+            ({"signed_word": 32767}, "01ff7f"),
+            ({"wide_value": 4294967295}, "02ffffffff"),
+            ({"var_nibbles": []}, "0300"),
+            ({"var_nibbles": [5, 10, 15]}, "0303a50f"),
+            ({"nested_leaf": {"level": 19, "delta": -42, "samples": [5, 2]}}, "04d3fa15"),
+        ]
+        for values, expected_hex in cases:
+            expected = bytes.fromhex(expected_hex)
+            self.assertEqual(pydsdl.serialize(tagged_union, values), expected)
+            self.assertEqual(pydsdl.deserialize(tagged_union, expected), values)
+
+        self.assertEqual(
+            pydsdl.deserialize(tagged_union, bytes.fromhex("04d3")),
+            {"nested_leaf": {"level": 19, "delta": 6, "samples": [0, 0]}},
+        )
+        with self.assertRaises(pydsdl.SerDesError):
+            pydsdl.deserialize(tagged_union, bytes.fromhex("050000"))
+
+    def test_f7_delimited_top_level_vs_nested_and_extent_match_pydsdl_reference(self) -> None:
+        all_types = parsed_types()
+        delim_payload = all_types["DelimitedPayload"]
+        delim_holder = all_types["DelimitedHolder"]
+
+        top_empty = {"code": 7, "samples": []}
+        top_normal = {"code": 18, "samples": [13398]}
+        top_max = {"code": 255, "samples": [1, 65535]}
+        self.assertEqual(pydsdl.serialize(delim_payload, top_empty), bytes.fromhex("0700"))
+        self.assertEqual(pydsdl.serialize(delim_payload, top_normal), bytes.fromhex("12015634"))
+        self.assertEqual(pydsdl.serialize(delim_payload, top_max), bytes.fromhex("ff020100ffff"))
+
+        nested_normal = {"head": 5, "payload": top_normal, "tail": 9}
+        nested_max = {"head": 7, "payload": top_max, "tail": 15}
+        self.assertEqual(pydsdl.serialize(delim_holder, nested_normal), bytes.fromhex("05040000001201563409"))
+        self.assertEqual(pydsdl.serialize(delim_holder, nested_max), bytes.fromhex("0706000000ff020100ffff0f"))
+        self.assertEqual(
+            pydsdl.deserialize(delim_holder, bytes.fromhex("050600000012015634aabb09ccdd")),
+            nested_normal,
+        )
+        self.assertEqual(
+            pydsdl.deserialize(delim_holder, bytes.fromhex("05010000001209")),
+            {"head": 5, "payload": {"code": 18, "samples": []}, "tail": 9},
+        )
+        for bad_hex in ("0502", "05100000001201", "05ffffffff1201"):
+            with self.assertRaises(pydsdl.SerDesError):
+                pydsdl.deserialize(delim_holder, bytes.fromhex(bad_hex))
+
     def test_unsupported_array_and_dsdl_constructs_are_rejected(self) -> None:
         invalid_definitions = {
+            "delimited_float": "float32 x\n@extent 64\n",
+            "delimited_void": "void4\nuint4 value\n@extent 64\n",
+            "union_float": "@union\n@sealed\nuint8 a\nfloat32 b\n",
+            "union_reserved_variant": "@union\n@sealed\nuint8 variant\nuint16 ok\n",
+            "union_ambiguous_pascal": "@union\n@sealed\nuint8 foo_bar\nuint16 fooBar\n",
             "bool_array": "@sealed\nbool[4] flags\n",
             "var_bool_array": "@sealed\nbool[<=4] flags\n",
             "float_array": "@sealed\nfloat32[2] values\n",
@@ -270,13 +439,13 @@ class GeneratorPocTests(unittest.TestCase):
             "int64_array": "@sealed\nint64[2] wide_signed\n",
             "var_int64_array": "@sealed\nint64[<=2] wide_signed\n",
             "void_padding": "@sealed\nvoid4\nuint4 value\n",
-            "union_type": "@union\n@sealed\nuint8 a\nint8 b\n",
-            "delimited_type": "uint8[2] items\n@extent 64\n",
             "reserved_field_name": "@sealed\nuint8[2] class\n",
             "var_reserved_field_name": "@sealed\nuint8[<=2] class\n",
             "method_collision": "@sealed\nuint8[2] serialize\n",
             "var_serialized_size_collision": "@sealed\nuint8[<=2] serializedSize\n",
             "var_capacity_exceeds_int_max": "@sealed\nuint1[<=4294967296] huge\n",
+            "service_unsupported_request": "@sealed\nfloat32 bad\n---\n@sealed\nuint8 ok\n",
+            "service_unsupported_response": "@sealed\nuint8 ok\n---\n@sealed\nvoid4\nuint4 bad\n",
         }
         for label, content in invalid_definitions.items():
             with self.subTest(case=label), tempfile.TemporaryDirectory() as temporary:
@@ -302,12 +471,30 @@ class GeneratorPocTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_types(ns_dir)
 
-        with self.subTest(case="service_type"), tempfile.TemporaryDirectory() as temporary:
+        with self.subTest(case="service_class_name_collision"), tempfile.TemporaryDirectory() as temporary:
             ns_dir = Path(temporary) / "bad"
             ns_dir.mkdir()
             (ns_dir / "Ping.1.0.dsdl").write_text("@sealed\nuint8 x\n---\n@sealed\nuint8 y\n", encoding="utf-8")
+            (ns_dir / "PingRequest.1.0.dsdl").write_text("@sealed\nuint8 clash\n", encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_types(ns_dir)
+
+        with self.subTest(case="service_truncation_and_invalid_length") as _:
+            all_types = parsed_types()
+            req_t = all_types["ServiceEchoRequest"]
+            res_t = all_types["ServiceEchoResponse"]
+            self.assertEqual(
+                pydsdl.deserialize(req_t, bytes.fromhex("15d3"))["arguments"],
+                [],
+            )
+            self.assertEqual(
+                pydsdl.deserialize(res_t, bytes.fromhex("c887"))["data"],
+                [],
+            )
+            with self.assertRaises(pydsdl.SerDesError):
+                pydsdl.deserialize(req_t, bytes.fromhex("15d3fa150300"))
+            with self.assertRaises(pydsdl.SerDesError):
+                pydsdl.deserialize(res_t, bytes.fromhex("c8870c310500"))
 
 
 if __name__ == "__main__":

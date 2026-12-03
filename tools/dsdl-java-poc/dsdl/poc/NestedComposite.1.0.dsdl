@@ -1,0 +1,7 @@
+@sealed
+uint3 tag
+NestedLeaf.1.0 primary
+uint4 middle
+FixedArrays.1.0 arrays
+VariableArrays.1.0 dynamic
+uint2 tail
