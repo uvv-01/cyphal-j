@@ -15,6 +15,7 @@ public final class PocVerification {
         verifyTaggedUnions();
         verifyDelimitedComposites();
         verifyServiceTypes();
+        verifyBooleanTypes();
         verifyImplicitZeroExtension();
         verifyFailures();
         System.out.println("Java PoC verification passed.");
@@ -122,6 +123,61 @@ public final class PocVerification {
                 0);
         check(Arrays.equals(hex("000084100000000010001000000000000000000000001000"), minSigned.serialize()),
                 "F3 minimum signed boundaries");
+    }
+
+    private static void verifyBooleanTypes() {
+        byte[] repRef = hex("db062a");
+        boolean[] fixed = new boolean[] {true, false, true, true, false};
+        boolean[] var = new boolean[] {true, false, true};
+        BooleanTypes value = new BooleanTypes(true, 5, fixed, var, 2);
+
+        // Caller array mutations must not leak into immutable instance.
+        fixed[0] = false;
+        var[0] = false;
+
+        byte[] encoded = value.serialize();
+        check(value.serializedSize() == 3, "F9 representative serializedSize");
+        check(Arrays.equals(repRef, encoded), "F9 representative vector matches PyDSDL");
+
+        BooleanTypes decoded = BooleanTypes.deserialize(repRef);
+        check(decoded.flag, "F9 scalar bool");
+        check(decoded.prefix == 5, "F9 prefix");
+        check(Arrays.equals(new boolean[] {true, false, true, true, false}, decoded.fixed_flags()), "F9 fixed bool[5]");
+        check(Arrays.equals(new boolean[] {true, false, true}, decoded.var_flags()), "F9 var bool[<=6]");
+        check(decoded.suffix == 2, "F9 suffix");
+
+        // Accessor defensive copies must not mutate internal state.
+        boolean[] acc = decoded.var_flags();
+        acc[0] = false;
+        check(decoded.var_flags()[0], "F9 defensive copy accessor");
+
+        // Empty, partial alternating, and full capacity boundary vectors from PyDSDL.
+        BooleanTypes empty = new BooleanTypes(false, 0, new boolean[5], new boolean[0], 0);
+        check(empty.serializedSize() == 3, "F9 empty serializedSize");
+        check(Arrays.equals(hex("000000"), empty.serialize()), "F9 empty vector");
+        check(BooleanTypes.deserialize(hex("000000")).var_flags().length == 0, "F9 empty deserialize");
+
+        BooleanTypes partial = new BooleanTypes(
+                false, 3, new boolean[] {false, true, false, true, true},
+                new boolean[] {false, true, true, false}, 1);
+        check(Arrays.equals(hex("a6092c"), partial.serialize()), "F9 alternating vector");
+        check(Arrays.equals(new boolean[] {false, true, true, false}, BooleanTypes.deserialize(hex("a6092c")).var_flags()),
+                "F9 alternating deserialize");
+
+        BooleanTypes full = new BooleanTypes(
+                true, 7,
+                new boolean[] {true, true, true, true, true},
+                new boolean[] {true, true, true, true, true, true},
+                3);
+        check(full.serializedSize() == 4, "F9 full serializedSize");
+        check(Arrays.equals(hex("ff0dfe01"), full.serialize()), "F9 full vector");
+        BooleanTypes fullDecoded = BooleanTypes.deserialize(hex("ff0dfe01"));
+        check(fullDecoded.var_flags().length == 6 && fullDecoded.suffix == 3, "F9 full deserialize");
+
+        // Implicit zero-extension on short input yields false for omitted bits.
+        BooleanTypes shortDecoded = BooleanTypes.deserialize(new byte[0]);
+        check(!shortDecoded.flag && shortDecoded.prefix == 0 && shortDecoded.var_flags().length == 0,
+                "F9 implicit zero extension");
     }
 
     private static void verifyImplicitZeroExtension() {
@@ -571,6 +627,17 @@ public final class PocVerification {
                 "F8 request encoded length exceeds capacity");
         expectIllegalArgument(() -> ServiceEchoResponse.deserialize(hex("c8870c310500")),
                 "F8 response encoded length exceeds capacity");
+
+        // F9 boolean array null, length, invalid wire length, and output buffer bounds.
+        boolean[] okFixed = new boolean[5];
+        boolean[] okVar = new boolean[0];
+        expectNullPointer(() -> new BooleanTypes(false, 0, null, okVar, 0), "F9 null fixed bool array");
+        expectNullPointer(() -> new BooleanTypes(false, 0, okFixed, null, 0), "F9 null var bool array");
+        expectIllegalArgument(() -> new BooleanTypes(false, 0, new boolean[4], okVar, 0), "F9 wrong fixed length");
+        expectIllegalArgument(() -> new BooleanTypes(false, 0, okFixed, new boolean[7], 0), "F9 var exceeds capacity");
+        expectIllegalArgument(() -> BooleanTypes.deserialize(hex("5b0e00")), "F9 wire length 7 exceeds capacity 6");
+        BooleanTypes validF9 = new BooleanTypes(false, 0, okFixed, okVar, 0);
+        expectIllegalArgument(() -> validF9.serialize(new byte[2]), "F9 insufficient output buffer");
     }
 
     private static byte[] hex(String value) {

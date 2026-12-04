@@ -1,0 +1,6 @@
+@sealed
+bool flag
+uint3 prefix
+bool[5] fixed_flags
+bool[<=6] var_flags
+uint2 suffix

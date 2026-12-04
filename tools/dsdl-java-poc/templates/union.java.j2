@@ -31,18 +31,12 @@ public final class {{ type_name }} {
 
     private final Variant variant;
 {% for field in fields %}
-{% if field.composite_java_type is not none %}
-    private final {{ field.composite_java_type }} {{ field.name }};
-{% elif field.array_length is not none or field.max_length is not none %}
-    private final long[] {{ field.name }};
-{% else %}
-    private final long {{ field.name }};
-{% endif %}
+    private final {{ field.java_type }} {{ field.name }};
 {% endfor %}
 
     private {{ type_name }}(
             Variant variant{% for field in fields %},
-            {{ field.composite_java_type if field.composite_java_type is not none else ("long[]" if (field.array_length is not none or field.max_length is not none) else "long") }} {{ field.name }}{% endfor %}) {
+            {{ field.java_type }} {{ field.name }}{% endfor %}) {
         this.variant = Objects.requireNonNull(variant, "variant");
 {% for field in fields %}
         this.{{ field.name }} = {{ field.name }};
@@ -50,44 +44,50 @@ public final class {{ type_name }} {
     }
 {% for active in fields %}
 
-    public static {{ type_name }} of{{ active.pascal_name }}({{ active.composite_java_type if active.composite_java_type is not none else ("long[]" if (active.array_length is not none or active.max_length is not none) else "long") }} {{ active.name }}) {
+    public static {{ type_name }} of{{ active.pascal_name }}({{ active.java_type }} {{ active.name }}) {
 {% if active.composite_java_type is not none %}
         Objects.requireNonNull({{ active.name }}, "{{ active.name }}");
-        {{ active.composite_java_type }} {{ active.name }}Copy_ = {{ active.name }};
+        {{ active.java_type }} {{ active.name }}Copy_ = {{ active.name }};
 {% elif active.array_length is not none %}
         Objects.requireNonNull({{ active.name }}, "{{ active.name }}");
         if ({{ active.name }}.length != {{ active.array_length }}) {
             throw new IllegalArgumentException("{{ active.name }} requires length {{ active.array_length }}");
         }
-        long[] {{ active.name }}Copy_ = Arrays.copyOf({{ active.name }}, {{ active.array_length }});
+        {{ active.java_type }} {{ active.name }}Copy_ = Arrays.copyOf({{ active.name }}, {{ active.array_length }});
+{% if not active.is_boolean %}
         for (int i_ = 0; i_ < {{ active.array_length }}; i_++) {
             long element_ = {{ active.name }}Copy_[i_];
             if (element_ < {{ active.minimum }}L || element_ > {{ active.maximum }}L) {
                 throw new IllegalArgumentException("{{ active.name }}[" + i_ + "] is outside [{{ active.minimum }}, {{ active.maximum }}]");
             }
         }
+{% endif %}
 {% elif active.max_length is not none %}
         Objects.requireNonNull({{ active.name }}, "{{ active.name }}");
         if ({{ active.name }}.length > {{ active.max_length }}) {
             throw new IllegalArgumentException("{{ active.name }} length " + {{ active.name }}.length + " exceeds capacity {{ active.max_length }}");
         }
-        long[] {{ active.name }}Copy_ = Arrays.copyOf({{ active.name }}, {{ active.name }}.length);
+        {{ active.java_type }} {{ active.name }}Copy_ = Arrays.copyOf({{ active.name }}, {{ active.name }}.length);
+{% if not active.is_boolean %}
         for (int i_ = 0; i_ < {{ active.name }}Copy_.length; i_++) {
             long element_ = {{ active.name }}Copy_[i_];
             if (element_ < {{ active.minimum }}L || element_ > {{ active.maximum }}L) {
                 throw new IllegalArgumentException("{{ active.name }}[" + i_ + "] is outside [{{ active.minimum }}, {{ active.maximum }}]");
             }
         }
+{% endif %}
 {% else %}
+{% if not active.is_boolean %}
         if ({{ active.name }} < {{ active.minimum }}L || {{ active.name }} > {{ active.maximum }}L) {
             throw new IllegalArgumentException("{{ active.name }} is outside [{{ active.minimum }}, {{ active.maximum }}]");
         }
-        long {{ active.name }}Copy_ = {{ active.name }};
+{% endif %}
+        {{ active.java_type }} {{ active.name }}Copy_ = {{ active.name }};
 {% endif %}
         return new {{ type_name }}(
                 Variant.{{ active.enum_name }}
                 {%- for field in fields %},
-                {% if field.name == active.name %}{{ active.name }}Copy_{% elif field.composite_java_type is not none or field.array_length is not none or field.max_length is not none %}null{% else %}0L{% endif %}{% endfor %});
+                {% if field.name == active.name %}{{ active.name }}Copy_{% elif field.composite_java_type is not none or field.array_length is not none or field.max_length is not none %}null{% elif field.is_boolean %}false{% else %}0L{% endif %}{% endfor %});
     }
 {% endfor %}
 
@@ -104,7 +104,7 @@ public final class {{ type_name }} {
         return this.variant == Variant.{{ field.enum_name }};
     }
 
-    public {{ field.composite_java_type if field.composite_java_type is not none else ("long[]" if (field.array_length is not none or field.max_length is not none) else "long") }} {{ field.name }}() {
+    public {{ field.java_type }} {{ field.name }}() {
         if (this.variant != Variant.{{ field.enum_name }}) {
             throw new IllegalStateException("Active variant is " + this.variant + ", not {{ field.enum_name }}");
         }
@@ -178,18 +178,18 @@ public final class {{ type_name }} {
                 bitOffset += {{ field.name }}Bytes_.length * 8;
 {% elif field.array_length is not none %}
                 for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
-                    BitCodec.write(destination, bitOffset, {{ field.bit_length }}, this.{{ field.name }}[i_]);
+                    BitCodec.write(destination, bitOffset, {{ field.bit_length }}, {{ ("this." + field.name + "[i_] ? 1L : 0L") if field.is_boolean else ("this." + field.name + "[i_]") }});
                     bitOffset += {{ field.bit_length }};
                 }
 {% elif field.max_length is not none %}
                 BitCodec.write(destination, bitOffset, {{ field.length_bit_length }}, this.{{ field.name }}.length);
                 bitOffset += {{ field.length_bit_length }};
                 for (int i_ = 0; i_ < this.{{ field.name }}.length; i_++) {
-                    BitCodec.write(destination, bitOffset, {{ field.bit_length }}, this.{{ field.name }}[i_]);
+                    BitCodec.write(destination, bitOffset, {{ field.bit_length }}, {{ ("this." + field.name + "[i_] ? 1L : 0L") if field.is_boolean else ("this." + field.name + "[i_]") }});
                     bitOffset += {{ field.bit_length }};
                 }
 {% else %}
-                BitCodec.write(destination, bitOffset, {{ field.bit_length }}, this.{{ field.name }});
+                BitCodec.write(destination, bitOffset, {{ field.bit_length }}, {{ ("this." + field.name + " ? 1L : 0L") if field.is_boolean else ("this." + field.name) }});
                 bitOffset += {{ field.bit_length }};
 {% endif %}
                 break;
@@ -236,9 +236,9 @@ public final class {{ type_name }} {
                 return of{{ field.pascal_name }}({{ field.composite_java_type }}.deserialize({{ field.name }}Slice_));
 {% endif %}
 {% elif field.array_length is not none %}
-                long[] {{ field.name }} = new long[{{ field.array_length }}];
+                {{ field.java_type }} {{ field.name }} = new {{ "boolean" if field.is_boolean else "long" }}[{{ field.array_length }}];
                 for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
-                    {{ field.name }}[i_] = BitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }});
+                    {{ field.name }}[i_] = BitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }}){{ " != 0L" if field.is_boolean else "" }};
                     bitOffset += {{ field.bit_length }};
                 }
                 return of{{ field.pascal_name }}({{ field.name }});
@@ -250,14 +250,14 @@ public final class {{ type_name }} {
                             "{{ field.name }} length " + Long.toUnsignedString({{ field.name }}Length_) + " exceeds capacity {{ field.max_length }}");
                 }
                 int {{ field.name }}Count_ = (int) {{ field.name }}Length_;
-                long[] {{ field.name }} = new long[{{ field.name }}Count_];
+                {{ field.java_type }} {{ field.name }} = new {{ "boolean" if field.is_boolean else "long" }}[{{ field.name }}Count_];
                 for (int i_ = 0; i_ < {{ field.name }}Count_; i_++) {
-                    {{ field.name }}[i_] = BitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }});
+                    {{ field.name }}[i_] = BitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }}){{ " != 0L" if field.is_boolean else "" }};
                     bitOffset += {{ field.bit_length }};
                 }
                 return of{{ field.pascal_name }}({{ field.name }});
 {% else %}
-                return of{{ field.pascal_name }}(BitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }}));
+                return of{{ field.pascal_name }}(BitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }}){{ " != 0L" if field.is_boolean else "" }});
 {% endif %}
             }
 {% endfor %}

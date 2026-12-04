@@ -18,13 +18,38 @@
   },
   "FixedArrays": {
     "values": {
-      "bits": [1, 0, 1, 1, 0],
-      "small_unsigned": [5, 2, 7],
-      "small_signed": [-3, 12, -16],
-      "crossing_unsigned": [2748, 291],
-      "signed_words": [-12345, 32767],
-      "wide_unsigned": [305419896, 4294967295],
-      "single_signed_32": [-2147483648],
+      "bits": [
+        1,
+        0,
+        1,
+        1,
+        0
+      ],
+      "small_unsigned": [
+        5,
+        2,
+        7
+      ],
+      "small_signed": [
+        -3,
+        12,
+        -16
+      ],
+      "crossing_unsigned": [
+        2748,
+        291
+      ],
+      "signed_words": [
+        -12345,
+        32767
+      ],
+      "wide_unsigned": [
+        305419896,
+        4294967295
+      ],
+      "single_signed_32": [
+        -2147483648
+      ],
       "trailing": 165
     },
     "hex": "ad7a67905747e2f8f9ff0fcf8a46e2ffffff1f000000b014"
@@ -32,11 +57,40 @@
   "VariableArrays": {
     "values": {
       "head": 5,
-      "small_signed": [-16, 0, 15],
-      "crossing_unsigned": [2748, 291],
-      "wide_unsigned": [305419896],
-      "single_signed_32": [-2147483648],
-      "many_bits": [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0],
+      "small_signed": [
+        -16,
+        0,
+        15
+      ],
+      "crossing_unsigned": [
+        2748,
+        291
+      ],
+      "wide_unsigned": [
+        305419896
+      ],
+      "single_signed_32": [
+        -2147483648
+      ],
+      "many_bits": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0
+      ],
       "tail": 11
     },
     "hex": "1d80e009f0ea4804e059d1480400000000460024495a"
@@ -45,7 +99,10 @@
     "values": {
       "level": 19,
       "delta": -42,
-      "samples": [5, 2]
+      "samples": [
+        5,
+        2
+      ]
     },
     "hex": "d3fa15"
   },
@@ -55,26 +112,83 @@
       "primary": {
         "level": 19,
         "delta": -42,
-        "samples": [5, 2]
+        "samples": [
+          5,
+          2
+        ]
       },
       "middle": 11,
       "arrays": {
-        "bits": [1, 0, 1, 1, 0],
-        "small_unsigned": [5, 2, 7],
-        "small_signed": [-3, 12, -16],
-        "crossing_unsigned": [2748, 291],
-        "signed_words": [-12345, 32767],
-        "wide_unsigned": [305419896, 4294967295],
-        "single_signed_32": [-2147483648],
+        "bits": [
+          1,
+          0,
+          1,
+          1,
+          0
+        ],
+        "small_unsigned": [
+          5,
+          2,
+          7
+        ],
+        "small_signed": [
+          -3,
+          12,
+          -16
+        ],
+        "crossing_unsigned": [
+          2748,
+          291
+        ],
+        "signed_words": [
+          -12345,
+          32767
+        ],
+        "wide_unsigned": [
+          305419896,
+          4294967295
+        ],
+        "single_signed_32": [
+          -2147483648
+        ],
         "trailing": 165
       },
       "dynamic": {
         "head": 5,
-        "small_signed": [-16, 0, 15],
-        "crossing_unsigned": [2748, 291],
-        "wide_unsigned": [305419896],
-        "single_signed_32": [-2147483648],
-        "many_bits": [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0],
+        "small_signed": [
+          -16,
+          0,
+          15
+        ],
+        "crossing_unsigned": [
+          2748,
+          291
+        ],
+        "wide_unsigned": [
+          305419896
+        ],
+        "single_signed_32": [
+          -2147483648
+        ],
+        "many_bits": [
+          1,
+          0,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0
+        ],
         "tail": 11
       },
       "tail": 3
@@ -86,7 +200,10 @@
       "nested_leaf": {
         "level": 19,
         "delta": -42,
-        "samples": [5, 2]
+        "samples": [
+          5,
+          2
+        ]
       }
     },
     "hex": "04d3fa15"
@@ -94,7 +211,9 @@
   "DelimitedPayload": {
     "values": {
       "code": 18,
-      "samples": [13398]
+      "samples": [
+        13398
+      ]
     },
     "hex": "12015634"
   },
@@ -103,7 +222,9 @@
       "head": 5,
       "payload": {
         "code": 18,
-        "samples": [13398]
+        "samples": [
+          13398
+        ]
       },
       "tail": 9
     },
@@ -115,9 +236,15 @@
       "item": {
         "level": 19,
         "delta": -42,
-        "samples": [5, 2]
+        "samples": [
+          5,
+          2
+        ]
       },
-      "arguments": [2748, 291]
+      "arguments": [
+        2748,
+        291
+      ]
     },
     "hex": "15d3fa1502bc3a12"
   },
@@ -127,10 +254,37 @@
       "echoed": {
         "level": 7,
         "delta": 100,
-        "samples": [1, 6]
+        "samples": [
+          1,
+          6
+        ]
       },
-      "data": [10, 20, 30]
+      "data": [
+        10,
+        20,
+        30
+      ]
     },
     "hex": "c8870c31030a141e"
+  },
+  "BooleanTypes": {
+    "values": {
+      "flag": true,
+      "prefix": 5,
+      "fixed_flags": [
+        true,
+        false,
+        true,
+        true,
+        false
+      ],
+      "var_flags": [
+        true,
+        false,
+        true
+      ],
+      "suffix": 2
+    },
+    "hex": "db062a"
   }
 }
