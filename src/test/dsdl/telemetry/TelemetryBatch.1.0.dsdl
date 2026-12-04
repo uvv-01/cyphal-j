@@ -1,0 +1,4 @@
+uint32 sequence_id
+TelemetrySample.1.0[<=4] samples
+bool alert_active
+@sealed

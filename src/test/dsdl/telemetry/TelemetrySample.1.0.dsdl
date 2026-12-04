@@ -1,0 +1,6 @@
+uint16 sensor_id
+float16 temperature_c
+int16 voltage_mv
+bool nominal
+void7
+@extent 64

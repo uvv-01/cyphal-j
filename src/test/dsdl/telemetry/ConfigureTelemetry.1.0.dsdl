@@ -1,0 +1,10 @@
+uint8 mode
+float32 target_temp_c
+uint32 sample_period_ms
+TelemetrySample.1.0 threshold
+@sealed
+---
+bool accepted
+uint8 applied_mode
+float32 clamped_temp_c
+@sealed
