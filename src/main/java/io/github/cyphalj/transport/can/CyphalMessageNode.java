@@ -581,12 +581,65 @@ public final class CyphalMessageNode implements AutoCloseable {
             boolean toggle = (tail & TAIL_TOGGLE) != 0;
             int tid = tail & TAIL_TRANSFER_ID;
             int mtu = frame.getFormat() == CanFrame.Format.CLASSIC ? 8 : 64;
+            if (id.getServiceRole() == CyphalCanId.ServiceRole.REQUEST
+                    && !serviceHandlers.containsKey(id.getServiceId())) {
+                if (start && end) {
+                    if (!toggle) { malformedFrames++; serviceMalformedFrames++; return; }
+                    try {
+                        CanTransferCodec.Transfer transfer = CanTransferCodec.decode(Collections.singletonList(frame));
+                        if (transfer.getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+                            resourceLimitDrops++;
+                            return;
+                        }
+                        serviceUnknownRequests++;
+                    } catch (IllegalArgumentException ex) {
+                        malformedFrames++; serviceMalformedFrames++;
+                    }
+                } else if (start) {
+                    if (!toggle || data.length != mtu) {
+                        malformedFrames++; serviceMalformedFrames++; return;
+                    }
+                    if (limits.getMaximumFramesPerTransfer() < 2) {
+                        resourceLimitDrops++; return;
+                    }
+                    serviceUnknownRequests++;
+                } else {
+                    ignoredFrames++;
+                }
+                return;
+            }
+            if (id.getServiceRole() == CyphalCanId.ServiceRole.RESPONSE
+                    && !pendingCalls.containsKey(new ServicePendingKey(
+                            id.getSourceNodeIdOrPseudoId(), id.getServiceId(), tid))) {
+                if (start && end) {
+                    if (!toggle) { malformedFrames++; serviceMalformedFrames++; return; }
+                    try {
+                        CanTransferCodec.Transfer transfer = CanTransferCodec.decode(Collections.singletonList(frame));
+                        if (transfer.getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+                            resourceLimitDrops++;
+                            return;
+                        }
+                        serviceResponsesReceived++;
+                        serviceUnmatchedResponses++;
+                    } catch (IllegalArgumentException ex) {
+                        malformedFrames++; serviceMalformedFrames++;
+                    }
+                } else if (start) {
+                    if (!toggle || data.length != mtu) {
+                        malformedFrames++; serviceMalformedFrames++; return;
+                    }
+                    if (limits.getMaximumFramesPerTransfer() < 2) {
+                        resourceLimitDrops++; return;
+                    }
+                    serviceResponsesReceived++;
+                    serviceUnmatchedResponses++;
+                } else {
+                    ignoredFrames++;
+                }
+                return;
+            }
             ServiceRxKey key = new ServiceRxKey(id.getSourceNodeIdOrPseudoId(), id.getServiceId(), id.getServiceRole());
             ServiceRxSession session = serviceRxSessions.get(key);
-            if (session != null) {
-                serviceRxSessions.remove(key);
-                serviceRxSessions.put(key, session);
-            }
             if (start && end) {
                 if (!toggle) { malformedFrames++; serviceMalformedFrames++; return; }
                 try {
@@ -595,7 +648,10 @@ public final class CyphalMessageNode implements AutoCloseable {
                         resourceLimitDrops++;
                         return;
                     }
-                    if (session != null && session.assemblies.remove(id.getPriority()) != null) inFlightTransfers--;
+                    if (session != null) {
+                        touchServiceSession(key, session);
+                        if (session.assemblies.remove(id.getPriority()) != null) inFlightTransfers--;
+                    }
                     processServiceTransfer(key, id, session, tid, transfer.getPayload(), now, observationOrder);
                 } catch (IllegalArgumentException ex) {
                     malformedFrames++; serviceMalformedFrames++;
@@ -657,6 +713,7 @@ public final class CyphalMessageNode implements AutoCloseable {
                 cleanupEmptyResponseSession(key, id, session);
                 resourceLimitDrops++; return;
             }
+            touchServiceSession(key, session);
             assembly.frames.add(frame); assembly.rawBytes += data.length - 1;
             if (!end) return;
             session.assemblies.remove(id.getPriority()); inFlightTransfers--;
@@ -1280,7 +1337,23 @@ public final class CyphalMessageNode implements AutoCloseable {
         private ServiceSubscription(int serviceId, ServiceHandler handler) { this.serviceId = serviceId; this.handler = handler; }
         @Override public void close() {
             synchronized (receiveLock) {
-                if (!closed) { closed = true; if (serviceHandlers.get(serviceId) == handler) serviceHandlers.remove(serviceId); }
+                if (!closed) {
+                    closed = true;
+                    if (serviceHandlers.get(serviceId) == handler) {
+                        serviceHandlers.remove(serviceId);
+                        Iterator<Map.Entry<ServiceRxKey, ServiceRxSession>> it = serviceRxSessions.entrySet().iterator();
+                        while (it.hasNext()) {
+                            Map.Entry<ServiceRxKey, ServiceRxSession> entry = it.next();
+                            if (entry.getKey().service == serviceId
+                                    && entry.getKey().role == CyphalCanId.ServiceRole.REQUEST) {
+                                ServiceRxSession removed = entry.getValue();
+                                inFlightTransfers -= removed.assemblies.size();
+                                bufferedTransfers -= removed.pending.size();
+                                it.remove();
+                            }
+                        }
+                    }
+                }
             }
         }
     }

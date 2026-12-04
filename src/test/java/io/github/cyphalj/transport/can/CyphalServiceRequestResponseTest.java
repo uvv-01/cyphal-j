@@ -201,6 +201,7 @@ class CyphalServiceRequestResponseTest {
         TestDriver driver = new TestDriver(-1);
         CyphalMessageNode node = new CyphalMessageNode(driver, SERVER, CanFrame.Format.CLASSIC,
                 now::get, new CyphalMessageNodeLimits(5, 5, 4, 4, 16, 100, 4));
+        node.registerService(SERVICE, req -> new byte[0]);
         List<CanFrame> partial = request(CLIENT, SERVER, SERVICE, 2, 0, sequence(30));
         driver.enqueue(partial.get(0)); node.poll();
         assertEquals(1, node.getStatistics().getInFlightTransfers());
@@ -858,6 +859,84 @@ class CyphalServiceRequestResponseTest {
         client.pollAvailable();
         assertTrue(call.getResponse().isDone());
         assertArrayStartsWith(sequence(22), call.getResponse().get().getPayload());
+    }
+
+    @Test
+    void unknownServiceFloodDoesNotAllocateOrEvictRegisteredServiceSessions() {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver driver = new TestDriver(-1);
+        CyphalMessageNode server = new CyphalMessageNode(driver, SERVER, CanFrame.Format.CLASSIC,
+                now::get, new CyphalMessageNodeLimits(100, 100, 2, 4, 16, 100, 4));
+        final int[] handled = {0};
+        server.registerService(SERVICE, req -> { handled[0]++; return req.getPayload(); });
+
+        // Establish active duplicate-suppression session on the registered service.
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 5, new byte[] {42});
+        server.pollAvailable();
+        assertEquals(1, handled[0]);
+        assertEquals(1, server.getStatistics().getActiveReceiveSessions());
+
+        // Flood 300 unknown services (single-frame and multi-frame) from many client IDs.
+        for (int i = 0; i < 150; i++) {
+            int fakeClient = 10 + (i % 100);
+            if (fakeClient == SERVER) fakeClient++;
+            int unknownSvc = (SERVICE + 1 + i) % 512;
+            if (unknownSvc == SERVICE) unknownSvc = (SERVICE + 200) % 512;
+            enqueueRequest(driver, fakeClient, SERVER, unknownSvc, 4, i % 32, new byte[] {1, 2});
+            for (CanFrame f : request(fakeClient, SERVER, unknownSvc, 4, (i + 1) % 32, sequence(20))) {
+                driver.enqueue(f);
+            }
+        }
+        // Also send unmatched single-frame and multi-frame responses.
+        enqueueResponse(driver, 99, SERVICE, SERVER, 4, 7, new byte[] {9});
+        for (CanFrame f : CanTransferCodec.encode(
+                CyphalCanId.service(4, SERVICE, SERVER, 98, CyphalCanId.ServiceRole.RESPONSE).toCanIdentifier(),
+                CanFrame.Format.CLASSIC, sequence(20), 9)) {
+            driver.enqueue(f);
+        }
+        server.pollAvailable();
+
+        assertEquals(300, server.getStatistics().getServiceUnknownRequests());
+        assertEquals(2, server.getStatistics().getServiceUnmatchedResponses());
+        assertEquals(1, server.getStatistics().getActiveReceiveSessions());
+        assertEquals(0, server.getStatistics().getEvictedReceiveStates());
+        assertEquals(0, server.getStatistics().getResourceLimitDrops());
+        assertEquals(0, server.getStatistics().getServiceMalformedFrames());
+
+        // Registered session duplicate suppression must still be intact.
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 5, new byte[] {42});
+        server.pollAvailable();
+        assertEquals(1, handled[0]);
+        assertEquals(1, server.getStatistics().getServiceDuplicates());
+    }
+
+    @Test
+    void registeredServiceSessionExhaustionExpirationAndCloseStayBounded() {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver driver = new TestDriver(-1);
+        CyphalMessageNode server = new CyphalMessageNode(driver, SERVER, CanFrame.Format.CLASSIC,
+                now::get, new CyphalMessageNodeLimits(50, 50, 3, 6, 16, 100, 4));
+        server.registerService(SERVICE, req -> req.getPayload());
+
+        for (int clientId = 1; clientId <= 10; clientId++) {
+            if (clientId == SERVER) continue;
+            enqueueRequest(driver, clientId, SERVER, SERVICE, 3, 0, new byte[] {1});
+        }
+        server.pollAvailable();
+        assertEquals(3, server.getStatistics().getActiveReceiveSessions());
+        assertEquals(7, server.getStatistics().getEvictedReceiveStates());
+
+        now.set(51);
+        server.poll();
+        assertEquals(0, server.getStatistics().getActiveReceiveSessions());
+
+        List<CanFrame> partial = request(CLIENT, SERVER, SERVICE, 3, 1, sequence(25));
+        driver.enqueue(partial.get(0));
+        server.pollAvailable();
+        assertEquals(1, server.getStatistics().getInFlightTransfers());
+        server.close();
+        assertEquals(0, server.getStatistics().getActiveReceiveSessions());
+        assertEquals(0, server.getStatistics().getInFlightTransfers());
     }
 
     private static void assertArrayStartsWith(byte[] expected, byte[] actual) {
