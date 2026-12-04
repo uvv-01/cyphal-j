@@ -210,15 +210,21 @@ class CyphalServiceRequestResponseTest {
         List<CanFrame> badToggle = new ArrayList<CanFrame>(request(CLIENT, SERVER, SERVICE, 2, 1, sequence(30)));
         CanFrame second = badToggle.get(1); byte[] secondData = second.getData(); secondData[secondData.length - 1] ^= 0x20;
         badToggle.set(1, new CanFrame(second.getIdentifier(), true, second.getFormat(), secondData, -1));
-        for (CanFrame f : badToggle) driver.enqueue(f);
+        driver.enqueue(badToggle.get(0));
+        driver.enqueue(badToggle.get(1));
         node.pollAvailable();
-        assertEquals(4, node.getStatistics().getServiceMalformedFrames());
+        assertEquals(1, node.getStatistics().getInFlightTransfers());
+        assertEquals(1, node.getStatistics().getServiceMalformedFrames());
+        for (int i = 2; i < badToggle.size(); i++) driver.enqueue(badToggle.get(i));
+        node.pollAvailable();
+        assertEquals(0, node.getStatistics().getInFlightTransfers());
+        assertEquals(3, node.getStatistics().getServiceMalformedFrames());
         List<CanFrame> corrupt = new ArrayList<CanFrame>(request(CLIENT, SERVER, SERVICE, 2, 2, sequence(30)));
         CanFrame last = corrupt.get(corrupt.size() - 1); byte[] bytes = last.getData(); bytes[0] ^= 1;
         corrupt.set(corrupt.size() - 1, new CanFrame(last.getIdentifier(), true, last.getFormat(), bytes, -1));
         for (CanFrame f : corrupt) driver.enqueue(f);
         node.pollAvailable();
-        assertEquals(5, node.getStatistics().getServiceMalformedFrames());
+        assertEquals(4, node.getStatistics().getServiceMalformedFrames());
     }
 
     @Test
@@ -448,11 +454,20 @@ class CyphalServiceRequestResponseTest {
         byte[] toggleBytes = badToggle.get(1).getData();
         toggleBytes[toggleBytes.length - 1] ^= 0x20;
         badToggle.set(1, new CanFrame(respId, true, CanFrame.Format.CLASSIC, toggleBytes, -1));
-        for (CanFrame f : badToggle) driver.enqueue(f);
+        driver.enqueue(badToggle.get(0));
+        driver.enqueue(badToggle.get(1));
         client.pollAvailable();
-        assertEquals(0, client.getStatistics().getActiveReceiveSessions());
-        assertEquals(0, client.getStatistics().getInFlightTransfers());
+        // Stray wrong-toggle continuation does not destroy the active response assembly;
+        // valid subsequent frame or timeout cleans it up cleanly.
+        assertEquals(1, client.getStatistics().getInFlightTransfers());
         assertFalse(pending.getResponse().isDone());
+        now.addAndGet(101);
+        client.poll();
+        assertEquals(0, client.getStatistics().getInFlightTransfers());
+        assertEquals(0, client.getStatistics().getActiveReceiveSessions());
+        assertTrue(pending.getResponse().isDone());
+        pending = client.callService(SERVER, SERVICE, 2, new byte[] {3}, 100);
+        respId = CyphalCanId.service(2, SERVICE, CLIENT, SERVER, CyphalCanId.ServiceRole.RESPONSE).toCanIdentifier();
 
         List<CanFrame> badCrc = new ArrayList<CanFrame>(
                 CanTransferCodec.encode(respId, CanFrame.Format.CLASSIC, sequence(25), pending.getTransferId()));
@@ -470,12 +485,12 @@ class CyphalServiceRequestResponseTest {
         driver.enqueue(CanTransferCodec.encode(respId, CanFrame.Format.CLASSIC, sequence(25), pending.getTransferId()).get(0));
         client.pollAvailable();
         assertEquals(1, client.getStatistics().getInFlightTransfers());
-        now.set(101);
+        now.set(202);
         client.poll();
         assertEquals(0, client.getStatistics().getInFlightTransfers());
         assertEquals(0, client.getStatistics().getActiveReceiveSessions());
-        assertEquals(1, client.getStatistics().getTimedOutTransfers());
-        assertEquals(1, client.getStatistics().getServiceTimedOut());
+        assertEquals(2, client.getStatistics().getTimedOutTransfers());
+        assertEquals(2, client.getStatistics().getServiceTimedOut());
     }
 
     @Test
@@ -803,6 +818,51 @@ class CyphalServiceRequestResponseTest {
             for (int i = 0; i < 24; i++) expectedResp[i] = (byte) (i ^ 0x5A);
             assertArrayEquals(expectedResp, call.getResponse().get().getPayload());
         }
+    }
+
+
+    @Test
+    void serviceRequestAndResponseAssembliesSurviveStrayWrongTidAndToggleFrames() throws Exception {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver serverDriver = new TestDriver(-1);
+        TestDriver clientDriver = new TestDriver(-1);
+        CyphalMessageNode server = node(serverDriver, SERVER, now);
+        CyphalMessageNode client = node(clientDriver, CLIENT, now);
+        server.registerService(SERVICE, req -> req.getPayload());
+
+        ServiceCall call = client.callService(SERVER, SERVICE, 3, sequence(22), 100);
+        List<CanFrame> reqFrames = new ArrayList<CanFrame>(clientDriver.sent);
+        serverDriver.enqueue(reqFrames.get(0));
+        byte[] strayTid = reqFrames.get(1).getData();
+        strayTid[strayTid.length - 1] = (byte) ((strayTid[strayTid.length - 1] & ~0x1F) | 15);
+        serverDriver.enqueue(new CanFrame(reqFrames.get(1).getIdentifier(), true, CanFrame.Format.CLASSIC, strayTid, -1));
+        byte[] strayToggle = reqFrames.get(1).getData();
+        strayToggle[strayToggle.length - 1] ^= 0x20;
+        serverDriver.enqueue(new CanFrame(reqFrames.get(1).getIdentifier(), true, CanFrame.Format.CLASSIC, strayToggle, -1));
+        server.pollAvailable();
+        assertEquals(1, server.getStatistics().getInFlightTransfers());
+        assertEquals(2, server.getStatistics().getServiceMalformedFrames());
+        for (int i = 1; i < reqFrames.size(); i++) serverDriver.enqueue(reqFrames.get(i));
+        server.pollAvailable();
+        assertEquals(0, server.getStatistics().getInFlightTransfers());
+
+        List<CanFrame> respFrames = new ArrayList<CanFrame>(serverDriver.sent);
+        clientDriver.enqueue(respFrames.get(0));
+        byte[] badRespToggle = respFrames.get(1).getData();
+        badRespToggle[badRespToggle.length - 1] ^= 0x20;
+        clientDriver.enqueue(new CanFrame(respFrames.get(1).getIdentifier(), true, CanFrame.Format.CLASSIC, badRespToggle, -1));
+        client.pollAvailable();
+        assertEquals(1, client.getStatistics().getInFlightTransfers());
+        assertFalse(call.getResponse().isDone());
+        for (int i = 1; i < respFrames.size(); i++) clientDriver.enqueue(respFrames.get(i));
+        client.pollAvailable();
+        assertTrue(call.getResponse().isDone());
+        assertArrayStartsWith(sequence(22), call.getResponse().get().getPayload());
+    }
+
+    private static void assertArrayStartsWith(byte[] expected, byte[] actual) {
+        assertTrue(actual.length >= expected.length);
+        assertArrayEquals(expected, Arrays.copyOf(actual, expected.length));
     }
 
     private static void enqueueFdRequest(TestDriver driver, int client, int server, int service,

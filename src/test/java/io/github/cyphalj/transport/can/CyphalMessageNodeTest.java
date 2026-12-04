@@ -265,7 +265,8 @@ class CyphalMessageNodeTest {
     @Test
     void malformedCrcAndOutOfOrderFramesAreRejectedAndCleanedUp() {
         TestDriver driver = new TestDriver(-1);
-        CyphalMessageNode node = node(driver, new AtomicLong());
+        AtomicLong now = new AtomicLong(0);
+        CyphalMessageNode node = node(driver, now);
         List<CyphalMessage> received = new ArrayList<CyphalMessage>();
         node.subscribe(SUBJECT_A, received::add);
         List<CanFrame> frames = encode(SUBJECT_A, SOURCE, 3, 0, sequence(30));
@@ -276,8 +277,13 @@ class CyphalMessageNodeTest {
                 frames.get(1).getFormat(), bad, -1));
         node.pollAvailable();
         assertTrue(received.isEmpty());
-        assertEquals(0, node.getStatistics().getInFlightTransfers());
+        // Stray wrong-toggle continuation preserves active assembly until completion or timeout.
+        assertEquals(1, node.getStatistics().getInFlightTransfers());
         assertEquals(1, node.getStatistics().getMalformedFrames());
+        now.addAndGet(101);
+        node.poll();
+        assertEquals(0, node.getStatistics().getInFlightTransfers());
+        assertEquals(1, node.getStatistics().getTimedOutTransfers());
 
         List<CanFrame> corruptCrc = new ArrayList<CanFrame>(encode(SUBJECT_A, SOURCE, 3, 1, sequence(30)));
         CanFrame last = corruptCrc.get(corruptCrc.size() - 1);
@@ -415,6 +421,89 @@ class CyphalMessageNodeTest {
         subscription.close();
         inject(node, driver, encode(SUBJECT_A, SOURCE, 3, 1, new byte[] {5}));
         assertEquals(1, received.size());
+    }
+
+
+    @Test
+    void strayWrongTidAndWrongToggleContinuationsPreserveActiveMultiFrameAssembly() {
+        TestDriver driver = new TestDriver(-1);
+        AtomicLong now = new AtomicLong(0);
+        CyphalMessageNode node = node(driver, now);
+        List<CyphalMessage> received = new ArrayList<CyphalMessage>();
+        node.subscribe(SUBJECT_A, received::add);
+
+        byte[] expected = sequence(22);
+        List<CanFrame> valid = encode(SUBJECT_A, SOURCE, 3, 2, expected);
+        assertTrue(valid.size() >= 3);
+
+        // Case A & C: frame 0 starts TID=2, interrupted by wrong-TID continuation (TID=9), then legitimate frames complete.
+        driver.enqueue(valid.get(0));
+        byte[] wrongTidData = valid.get(1).getData();
+        wrongTidData[wrongTidData.length - 1] = (byte) ((wrongTidData[wrongTidData.length - 1] & ~0x1F) | 9);
+        driver.enqueue(new CanFrame(valid.get(1).getIdentifier(), true, valid.get(1).getFormat(), wrongTidData, -1));
+        node.pollAvailable();
+        assertEquals(1, node.getStatistics().getInFlightTransfers());
+        assertEquals(1, node.getStatistics().getMalformedFrames());
+        assertTrue(received.isEmpty());
+
+        for (int i = 1; i < valid.size(); i++) {
+            driver.enqueue(valid.get(i));
+        }
+        node.pollAvailable();
+        assertEquals(1, received.size());
+        assertEquals(2, received.get(0).getTransferId());
+        assertArrayStartsWith(expected, received.get(0).getPayload());
+        assertEquals(0, node.getStatistics().getInFlightTransfers());
+
+        // Case B & F: next transfer TID=3 interrupted repeatedly by wrong-toggle continuation before valid frames complete.
+        byte[] expected2 = sequence(23);
+        List<CanFrame> valid2 = encode(SUBJECT_A, SOURCE, 3, 3, expected2);
+        driver.enqueue(valid2.get(0));
+        for (int rep = 0; rep < 3; rep++) {
+            byte[] wrongToggle = valid2.get(1).getData();
+            wrongToggle[wrongToggle.length - 1] ^= 0x20;
+            driver.enqueue(new CanFrame(valid2.get(1).getIdentifier(), true, valid2.get(1).getFormat(), wrongToggle, -1));
+        }
+        node.pollAvailable();
+        assertEquals(1, node.getStatistics().getInFlightTransfers());
+        assertEquals(4, node.getStatistics().getMalformedFrames());
+        for (int i = 1; i < valid2.size(); i++) {
+            driver.enqueue(valid2.get(i));
+        }
+        node.pollAvailable();
+        assertEquals(2, received.size());
+        assertEquals(3, received.get(1).getTransferId());
+        assertArrayStartsWith(expected2, received.get(1).getPayload());
+        assertEquals(0, node.getStatistics().getInFlightTransfers());
+
+        // Case D: valid new start-of-transfer at another priority coexists while earlier assembly finishes,
+        // and valid new same-priority start replaces abandoned assembly without corruption.
+        List<CanFrame> prio5 = encode(SUBJECT_A, SOURCE, 5, 4, sequence(20));
+        List<CanFrame> prio2 = encode(SUBJECT_A, SOURCE, 2, 5, sequence(20));
+        driver.enqueue(prio5.get(0));
+        driver.enqueue(prio2.get(0));
+        node.pollAvailable();
+        assertEquals(2, node.getStatistics().getInFlightTransfers());
+        for (int i = 1; i < prio2.size(); i++) driver.enqueue(prio2.get(i));
+        for (int i = 1; i < prio5.size(); i++) driver.enqueue(prio5.get(i));
+        node.pollAvailable();
+        assertEquals(4, received.size());
+        assertEquals(Arrays.asList(2, 3, 4, 5), transferIds(received));
+        assertEquals(0, node.getStatistics().getInFlightTransfers());
+
+        // Case E: wrong-TID noise cannot prevent timeout cleanup of abandoned assembly; subsequent valid transfer succeeds.
+        List<CanFrame> abandoned = encode(SUBJECT_A, SOURCE, 4, 6, sequence(20));
+        driver.enqueue(abandoned.get(0));
+        driver.enqueue(new CanFrame(abandoned.get(1).getIdentifier(), true, abandoned.get(1).getFormat(), wrongTidData, -1));
+        node.pollAvailable();
+        assertEquals(1, node.getStatistics().getInFlightTransfers());
+        now.addAndGet(101);
+        node.poll();
+        assertEquals(0, node.getStatistics().getInFlightTransfers());
+        assertEquals(1, node.getStatistics().getTimedOutTransfers());
+        inject(node, driver, encode(SUBJECT_A, SOURCE, 4, 7, new byte[] {42}));
+        assertEquals(5, received.size());
+        assertEquals(7, received.get(4).getTransferId());
     }
 
     @Test

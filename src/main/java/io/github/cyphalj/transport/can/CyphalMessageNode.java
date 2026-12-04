@@ -454,7 +454,6 @@ public final class CyphalMessageNode implements AutoCloseable {
             RxSession session = rxSessions.get(key);
             if (start) {
                 if (end) {
-                    if (session != null) discardAssembly(session, id.getPriority());
                     Delivery delivery = completeSingle(frame, id, transferId, now, observationOrder,
                             session, listeners);
                     if (session != null) touch(key, session);
@@ -462,7 +461,6 @@ public final class CyphalMessageNode implements AutoCloseable {
                 }
                 if (!toggle || data.length != mtu) {
                     if (session != null) {
-                        discardAssembly(session, id.getPriority());
                         touch(key, session);
                     }
                     malformedFrames++;
@@ -511,11 +509,17 @@ public final class CyphalMessageNode implements AutoCloseable {
                 touch(key, session);
                 return null;
             }
+            // Stray/corrupted continuation frames with mismatched identity, TID, or toggle
+            // must be rejected without destroying an active healthy multi-frame assembly.
             if (frame.getIdentifier() != assembly.canIdentifier
                     || frame.getFormat() != assembly.format
                     || transferId != assembly.transferId
-                    || toggle != ((assembly.frames.size() & 1) == 0)
-                    || data.length < 2
+                    || toggle != ((assembly.frames.size() & 1) == 0)) {
+                malformedFrames++;
+                touch(key, session);
+                return null;
+            }
+            if (data.length < 2
                     || data.length > mtu
                     || (!end && data.length != mtu)) {
                 discardAssembly(session, id.getPriority());
@@ -585,13 +589,13 @@ public final class CyphalMessageNode implements AutoCloseable {
             }
             if (start && end) {
                 if (!toggle) { malformedFrames++; serviceMalformedFrames++; return; }
-                if (session != null && session.assemblies.remove(id.getPriority()) != null) inFlightTransfers--;
                 try {
                     CanTransferCodec.Transfer transfer = CanTransferCodec.decode(Collections.singletonList(frame));
                     if (transfer.getPayload().length > limits.getMaximumTransferPayloadBytes()) {
                         resourceLimitDrops++;
                         return;
                     }
+                    if (session != null && session.assemblies.remove(id.getPriority()) != null) inFlightTransfers--;
                     processServiceTransfer(key, id, session, tid, transfer.getPayload(), now, observationOrder);
                 } catch (IllegalArgumentException ex) {
                     malformedFrames++; serviceMalformedFrames++;
@@ -602,7 +606,6 @@ public final class CyphalMessageNode implements AutoCloseable {
             }
             if (start) {
                 if (!toggle || data.length != mtu) {
-                    if (session != null && session.assemblies.remove(id.getPriority()) != null) inFlightTransfers--;
                     cleanupEmptyResponseSession(key, id, session);
                     malformedFrames++; serviceMalformedFrames++; return;
                 }
@@ -637,9 +640,13 @@ public final class CyphalMessageNode implements AutoCloseable {
             if (session == null) { malformedFrames++; serviceMalformedFrames++; return; }
             ServiceAssembly assembly = session.assemblies.get(id.getPriority());
             if (assembly == null || assembly.transferId != tid || assembly.identifier != frame.getIdentifier()
-                    || assembly.format != frame.getFormat() || toggle != ((assembly.frames.size() & 1) == 0)
-                    || data.length < 2 || data.length > mtu || (!end && data.length != mtu)) {
-                if (assembly != null) { session.assemblies.remove(id.getPriority()); inFlightTransfers--; }
+                    || assembly.format != frame.getFormat() || toggle != ((assembly.frames.size() & 1) == 0)) {
+                cleanupEmptyResponseSession(key, id, session);
+                malformedFrames++; serviceMalformedFrames++; return;
+            }
+            if (data.length < 2 || data.length > mtu || (!end && data.length != mtu)) {
+                session.assemblies.remove(id.getPriority());
+                inFlightTransfers--;
                 cleanupEmptyResponseSession(key, id, session);
                 malformedFrames++; serviceMalformedFrames++; return;
             }
@@ -904,6 +911,7 @@ public final class CyphalMessageNode implements AutoCloseable {
             resourceLimitDrops++;
             return null;
         }
+        discardAssembly(session, id.getPriority());
         Delivery delivery = completeTransfer(session, transferId, now, observationOrder,
                 new CyphalMessage(id.getSubjectId(), id.getSourceNodeIdOrPseudoId(),
                         id.getPriority(), transferId, now, false, payload),
