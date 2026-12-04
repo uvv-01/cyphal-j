@@ -11,9 +11,9 @@ RESULTS_DIR="$SCRIPT_DIR/results"
 
 REQ_CASE="${1:-all}"
 case "$REQ_CASE" in
-  A|B|C|D|all) ;;
+  A|B|C|D|E|F|messages|services|all) ;;
   *)
-    echo "Usage: $0 [A|B|C|D|all]" >&2
+    echo "Usage: $0 [A|B|C|D|E|F|messages|services|all]" >&2
     exit 2
     ;;
 esac
@@ -83,9 +83,19 @@ wait_ready() {
     sleep 0.1
     i=$((i + 1))
   done
-  echo "ERROR: Receiver did not emit READY within 10s. Log:" >&2
+  echo "ERROR: Peer did not emit READY within 10s. Log:" >&2
   cat "$log_file" >&2 || true
   return 1
+}
+
+assert_trace_can_id() {
+  local trace_file="$1"
+  local expected_hex="$2"
+  local role="$3"
+  if ! grep -qiE " ${expected_hex}#" "$trace_file"; then
+    echo "ERROR: Expected $role CAN ID 0x$expected_hex not observed in $trace_file" >&2
+    return 1
+  fi
 }
 
 run_case() {
@@ -105,6 +115,8 @@ run_case() {
   local rx_pid=0
   local tx_rc=0
   local rx_rc=0
+  local role_first="RX"
+  local role_second="TX"
 
   case "$case_id" in
     A)
@@ -158,6 +170,40 @@ run_case() {
         --case D --iface "$IFACE" --bridge "$BUILD_DIR/socketcan_bridge" \
         > "$tx_out" 2>&1 || tx_rc=$?
       ;;
+    E)
+      role_first="libcanard server"
+      role_second="Cyphal-J client"
+      "$BUILD_DIR/libcanard_peer" \
+        --mode server --iface "$IFACE" --node-id 17 --service 234 \
+        --expected-source 42 --priority 3 --transfer-id 0 \
+        --payload-hex 112233445566778899AA \
+        --response-hex CAFEBABE0102030405060708 \
+        --timeout-ms 10000 \
+        > "$rx_out" 2>&1 &
+      rx_pid=$!
+      wait_ready "$rx_out"
+      java -cp "$REPO_ROOT/target/classes:$BUILD_DIR/classes" \
+        io.github.cyphalj.interop.InteroperabilityRunner \
+        --case E --iface "$IFACE" --bridge "$BUILD_DIR/socketcan_bridge" \
+        > "$tx_out" 2>&1 || tx_rc=$?
+      ;;
+    F)
+      role_first="Cyphal-J server"
+      role_second="libcanard client"
+      java -cp "$REPO_ROOT/target/classes:$BUILD_DIR/classes" \
+        io.github.cyphalj.interop.InteroperabilityRunner \
+        --case F --iface "$IFACE" --bridge "$BUILD_DIR/socketcan_bridge" \
+        > "$rx_out" 2>&1 &
+      rx_pid=$!
+      wait_ready "$rx_out"
+      "$BUILD_DIR/libcanard_peer" \
+        --mode client --iface "$IFACE" --node-id 17 --target-node 42 --service 234 \
+        --priority 4 --transfer-id 5 \
+        --payload-hex A0B1C2D3E4F5061728 \
+        --response-hex 0D1E2F3A4B5C6D7E8F90A1 \
+        --timeout-ms 10000 \
+        > "$tx_out" 2>&1 || tx_rc=$?
+      ;;
   esac
 
   wait "$rx_pid" || rx_rc=$?
@@ -165,11 +211,19 @@ run_case() {
   kill "$candump_pid" 2>/dev/null || true
   wait "$candump_pid" 2>/dev/null || true
 
+  if [ "$case_id" = "E" ]; then
+    assert_trace_can_id "$trace_file" "0F3A88AA" "Case E request"
+    assert_trace_can_id "$trace_file" "0E3A9511" "Case E response"
+  elif [ "$case_id" = "F" ]; then
+    assert_trace_can_id "$trace_file" "133A9511" "Case F request"
+    assert_trace_can_id "$trace_file" "123A88AA" "Case F response"
+  fi
+
   {
     echo "Case $case_id (iface=$IFACE, tx_rc=$tx_rc, rx_rc=$rx_rc)"
-    echo "--- TX output ---"
+    echo "--- $role_second output ---"
     cat "$tx_out"
-    echo "--- RX output ---"
+    echo "--- $role_first output ---"
     cat "$rx_out"
     echo "--- Captured vcan0 frames ---"
     cat "$trace_file"
@@ -186,11 +240,26 @@ run_case() {
   echo "Case $case_id: PASS"
 }
 
-if [ "$REQ_CASE" = "all" ]; then
-  run_case A
-  run_case B
-  run_case C
-  run_case D
-else
-  run_case "$REQ_CASE"
-fi
+case "$REQ_CASE" in
+  messages)
+    run_case A
+    run_case B
+    run_case C
+    run_case D
+    ;;
+  services)
+    run_case E
+    run_case F
+    ;;
+  all)
+    run_case A
+    run_case B
+    run_case C
+    run_case D
+    run_case E
+    run_case F
+    ;;
+  *)
+    run_case "$REQ_CASE"
+    ;;
+esac

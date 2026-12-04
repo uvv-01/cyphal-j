@@ -1,0 +1,11 @@
+Case E (iface=vcan0, tx_rc=0, rx_rc=0)
+--- Cyphal-J client output ---
+JAVA_CLIENT_OK case=E client_node_id=42 server_node_id=17 service_id=234 priority=3 transfer_id=0 req_frames=2 resp_len=12 resp_payload=CAFEBABE0102030405060708
+--- libcanard server output ---
+READY
+LIBCANARD_SERVER_OK service_id=234 client_node_id=42 server_node_id=17 priority=3 transfer_id=0 req_len=10 resp_frames=2 resp_len=12 req_payload=112233445566778899AA resp_payload=CAFEBABE0102030405060708
+--- Captured vcan0 frames ---
+(1796415862.617461) vcan0 0F3A88AA#11223344556677A0
+(1796415862.631874) vcan0 0F3A88AA#8899AA394E40
+(1796415862.631970) vcan0 0E3A9511#CAFEBABE010203A0
+(1796415862.631984) vcan0 0E3A9511#04050607081C1D40
