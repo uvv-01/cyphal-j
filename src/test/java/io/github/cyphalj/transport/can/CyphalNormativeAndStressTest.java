@@ -468,4 +468,50 @@ class CyphalNormativeAndStressTest {
             assertEquals(0, client.getStatistics().getPendingServiceRequests());
         }
     }
+
+    @Test
+    void nodeRejectsEmptyMultiFrameEndFrameForMessagesAndServices() {
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        InMemoryCanBus bus = new InMemoryCanBus();
+        CanDriverCapabilities caps = CanDriverCapabilities.classicCan(32);
+        InMemoryCanDriver rawDriver = bus.createDriver(caps, 32, false);
+        InMemoryCanDriver rxDriver = bus.createDriver(caps, 32, false);
+        rawDriver.open();
+        rxDriver.open();
+
+        try (CyphalMessageNode rx = new CyphalMessageNode(rxDriver, 25, CanFrame.Format.CLASSIC,
+                     clock::get, CyphalMessageNodeLimits.defaults())) {
+            List<byte[]> received = new ArrayList<byte[]>();
+            rx.subscribe(600, new java.util.function.Consumer<CyphalMessage>() {
+                @Override
+                public void accept(CyphalMessage message) {
+                    received.add(message.getPayload());
+                }
+            });
+            rx.registerService(60, new ServiceHandler() {
+                @Override
+                public byte[] handle(ServiceRequest request) {
+                    return request.getPayload();
+                }
+            });
+
+            byte[] payload5 = new byte[] {1, 2, 3, 4, 5};
+            int crc = Crc16CcittFalse.compute(payload5);
+            byte[] frame0 = new byte[] {1, 2, 3, 4, 5, (byte) ((crc >>> 8) & 0xFF), (byte) (crc & 0xFF), (byte) 0xA0};
+            byte[] emptyEot = new byte[] {(byte) 0x40};
+
+            int msgId = CyphalCanId.message(3, 600, 12).toCanIdentifier();
+            rawDriver.send(new CanFrame(msgId, true, CanFrame.Format.CLASSIC, frame0, -1L));
+            rawDriver.send(new CanFrame(msgId, true, CanFrame.Format.CLASSIC, emptyEot, -1L));
+
+            int svcId = CyphalCanId.service(3, 60, 25, 12, CyphalCanId.ServiceRole.REQUEST).toCanIdentifier();
+            rawDriver.send(new CanFrame(svcId, true, CanFrame.Format.CLASSIC, frame0, -1L));
+            rawDriver.send(new CanFrame(svcId, true, CanFrame.Format.CLASSIC, emptyEot, -1L));
+
+            rx.pollAvailable();
+            assertTrue(received.isEmpty());
+            assertEquals(2L, rx.getStatistics().getMalformedFrames());
+            assertEquals(1L, rx.getStatistics().getServiceMalformedFrames());
+        }
+    }
 }

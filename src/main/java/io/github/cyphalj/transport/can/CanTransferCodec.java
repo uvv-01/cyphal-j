@@ -126,6 +126,9 @@ public final class CanTransferCodec {
                     throw new IllegalArgumentException("single-frame transfer requires SOT, EOT, and toggle set");
                 }
             } else {
+                if (data.length < 2) {
+                    throw new IllegalArgumentException("multi-frame CAN frame must contain payload or CRC bytes");
+                }
                 if (start != firstFrame) {
                     throw new IllegalArgumentException("invalid start-of-transfer position");
                 }

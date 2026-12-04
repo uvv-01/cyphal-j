@@ -515,6 +515,7 @@ public final class CyphalMessageNode implements AutoCloseable {
                     || frame.getFormat() != assembly.format
                     || transferId != assembly.transferId
                     || toggle != ((assembly.frames.size() & 1) == 0)
+                    || data.length < 2
                     || data.length > mtu
                     || (!end && data.length != mtu)) {
                 discardAssembly(session, id.getPriority());
@@ -637,7 +638,7 @@ public final class CyphalMessageNode implements AutoCloseable {
             ServiceAssembly assembly = session.assemblies.get(id.getPriority());
             if (assembly == null || assembly.transferId != tid || assembly.identifier != frame.getIdentifier()
                     || assembly.format != frame.getFormat() || toggle != ((assembly.frames.size() & 1) == 0)
-                    || data.length > mtu || (!end && data.length != mtu)) {
+                    || data.length < 2 || data.length > mtu || (!end && data.length != mtu)) {
                 if (assembly != null) { session.assemblies.remove(id.getPriority()); inFlightTransfers--; }
                 cleanupEmptyResponseSession(key, id, session);
                 malformedFrames++; serviceMalformedFrames++; return;

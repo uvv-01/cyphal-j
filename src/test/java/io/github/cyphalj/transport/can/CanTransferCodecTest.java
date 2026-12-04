@@ -86,6 +86,16 @@ class CanTransferCodecTest {
                 () -> CanTransferCodec.decode(Arrays.asList(standard)));
     }
 
+    @Test void rejectsEmptyMultiFrameEndFrameEvenWhenPrecedingBytesMatchCrc() {
+        byte[] prefixPayload = new byte[] {1, 2, 3, 4, 5};
+        int crc = Crc16CcittFalse.compute(prefixPayload);
+        byte[] frame0 = new byte[] {1, 2, 3, 4, 5, (byte) ((crc >>> 8) & 0xFF), (byte) (crc & 0xFF), (byte) 0xA0};
+        byte[] emptyEot = new byte[] {(byte) 0x40};
+        assertThrows(IllegalArgumentException.class, () -> CanTransferCodec.decode(Arrays.asList(
+                new CanFrame(CAN_ID, true, CanFrame.Format.CLASSIC, frame0, -1),
+                new CanFrame(CAN_ID, true, CanFrame.Format.CLASSIC, emptyEot, -1))));
+    }
+
     private static byte[] sequence(int length) {
         byte[] out = new byte[length];
         for (int i = 0; i < length; i++) out[i] = (byte) i;
