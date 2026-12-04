@@ -1,0 +1,5 @@
+TelemetrySample.1.0 nested_sample
+uint16 tail_marker
+bool[<=9] flags
+uint8[<=32] label_utf8
+@sealed

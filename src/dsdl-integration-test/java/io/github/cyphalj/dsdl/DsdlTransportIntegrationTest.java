@@ -1,5 +1,6 @@
 package io.github.cyphalj.dsdl;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -15,14 +16,17 @@ import io.github.cyphalj.transport.can.MessagePublishResult;
 import io.github.cyphalj.transport.can.ServiceCall;
 import io.github.cyphalj.transport.can.ServiceRequest;
 import io.github.cyphalj.transport.can.ServiceResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import telemetry.ConfigureTelemetryRequest;
 import telemetry.ConfigureTelemetryResponse;
+import telemetry.DelimEvolution;
 import telemetry.TelemetryBatch;
 import telemetry.TelemetrySample;
+import telemetry.UnionPayload;
 
 class DsdlTransportIntegrationTest {
 
@@ -125,6 +129,71 @@ class DsdlTransportIntegrationTest {
             assertTrue(decodedResponse.accepted);
             assertEquals(2, decodedResponse.applied_mode);
             assertEquals(85.0f, decodedResponse.clamped_temp_c);
+        }
+    }
+
+    @Test
+    void generatedUnionsAndDelimitedVersionEvolutionRoundTripOverNode() {
+        InMemoryCanBus bus = new InMemoryCanBus();
+        CanDriverCapabilities caps = CanDriverCapabilities.classicCan(128);
+        InMemoryCanDriver txDriver = bus.createDriver(caps, 128, false);
+        InMemoryCanDriver rxDriver = bus.createDriver(caps, 128, false);
+        txDriver.open();
+        rxDriver.open();
+
+        try (CyphalMessageNode tx = new CyphalMessageNode(txDriver, 31, CanFrame.Format.CLASSIC);
+             CyphalMessageNode rx = new CyphalMessageNode(rxDriver, 32, CanFrame.Format.CLASSIC)) {
+            List<UnionPayload> unionMsgs = new ArrayList<>();
+            List<DelimEvolution> delimMsgs = new ArrayList<>();
+
+            rx.subscribe(1030, (CyphalMessage m) -> unionMsgs.add(UnionPayload.deserialize(m.getPayload())));
+            rx.subscribe(1031, (CyphalMessage m) -> delimMsgs.add(DelimEvolution.deserialize(m.getPayload())));
+
+            UnionPayload u0 = UnionPayload.ofStatusCode(200);
+            UnionPayload u1 = UnionPayload.ofReadings(new float[] {-12.5f, 0.0f, 65504.0f});
+            UnionPayload u2 = UnionPayload.ofSnapshot(new TelemetrySample(15, 22.0f, (short) 3300, true));
+
+            assertTrue(tx.publishMessage(1030, 3, u0.serialize()).isFullyAcceptedByDriver());
+            assertTrue(tx.publishMessage(1030, 3, u1.serialize()).isFullyAcceptedByDriver());
+            assertTrue(tx.publishMessage(1030, 3, u2.serialize()).isFullyAcceptedByDriver());
+
+            TelemetrySample sample = new TelemetrySample(44, 18.5f, (short) 5000, true);
+            byte[] utf8Bytes = "phase4-utf8".getBytes(StandardCharsets.UTF_8);
+            long[] utf8 = new long[utf8Bytes.length];
+            for (int i = 0; i < utf8Bytes.length; i++) {
+                utf8[i] = utf8Bytes[i] & 0xFFL;
+            }
+            DelimEvolution ev = new DelimEvolution(
+                    sample,
+                    0xCAFE,
+                    new boolean[] {true, false, true, false, true, true, false},
+                    utf8);
+            byte[] wire = ev.serialize();
+
+            // Inject +4 extension bytes inside nested_sample (delim at bytes 0..3 == 7 -> 11)
+            byte[] evolvedWire = new byte[wire.length + 4];
+            System.arraycopy(wire, 0, evolvedWire, 0, 11);
+            evolvedWire[0] = 11;
+            evolvedWire[11] = (byte) 0xDE;
+            evolvedWire[12] = (byte) 0xAD;
+            evolvedWire[13] = (byte) 0xBE;
+            evolvedWire[14] = (byte) 0xEF;
+            System.arraycopy(wire, 11, evolvedWire, 15, wire.length - 11);
+
+            assertTrue(tx.publishMessage(1031, 4, evolvedWire).isFullyAcceptedByDriver());
+            rx.pollAvailable();
+
+            assertEquals(3, unionMsgs.size());
+            assertTrue(unionMsgs.get(0).isStatusCode() && unionMsgs.get(0).status_code() == 200);
+            assertTrue(unionMsgs.get(1).isReadings() && unionMsgs.get(1).readings()[2] == 65504.0f);
+            assertTrue(unionMsgs.get(2).isSnapshot() && unionMsgs.get(2).snapshot().sensor_id == 15);
+
+            assertEquals(1, delimMsgs.size());
+            DelimEvolution got = delimMsgs.get(0);
+            assertEquals(44, got.nested_sample.sensor_id);
+            assertEquals(0xCAFE, got.tail_marker);
+            assertArrayEquals(new boolean[] {true, false, true, false, true, true, false}, got.flags());
+            assertArrayEquals(utf8, got.label_utf8());
         }
     }
 }
