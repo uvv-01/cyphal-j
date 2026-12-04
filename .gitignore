@@ -21,3 +21,6 @@
 # Local operating-system files
 .DS_Store
 Thumbs.db
+
+# Step 3.9 interoperability build artifacts
+tests/interoperability/libcanard-v4/build/

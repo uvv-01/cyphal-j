@@ -1,0 +1,10 @@
+Case C (iface=vcan0, tx_rc=0, rx_rc=0)
+--- TX output ---
+LIBCANARD_TX_OK node_id=17 subject_id=1234 priority=4 transfer_id=3 frames=3 payload_len=19 payload=0102030405060708090A0B0C0D0E0F10111213
+--- RX output ---
+READY
+JAVA_RX_OK case=C subject_id=1234 source_node_id=17 priority=4 transfer_id=3 payload_len=19 payload=0102030405060708090A0B0C0D0E0F10111213
+--- Captured vcan0 frames ---
+(1796392896.844952) vcan0 1064D211#01020304050607A3
+(1796392896.845234) vcan0 1064D211#08090A0B0C0D0E03
+(1796392896.845258) vcan0 1064D211#0F101112131FAD63
