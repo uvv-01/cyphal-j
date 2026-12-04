@@ -1,0 +1,330 @@
+// Generated from {{ source_path }} by the Cyphal-J build-time DSDL Java generator.
+// Do not edit this generated file.
+package {{ package_name }};
+
+import io.github.cyphalj.dsdl.DsdlBitCodec;
+import java.util.Arrays;
+import java.util.Objects;
+
+{% set data_fields = fields | rejectattr("is_padding") | list %}
+public final class {{ type_name }} {
+{% if is_delimited %}
+    public static final int EXTENT_BYTES = {{ extent_bytes }};
+{% endif %}
+{% if has_variable_fields %}
+    public static final int MIN_SERIALIZED_SIZE = {{ min_serialized_size }};
+    public static final int MAX_SERIALIZED_SIZE = {{ max_serialized_size }};
+{% else %}
+    public static final int SERIALIZED_SIZE = {{ serialized_size }};
+{% endif %}
+{% for field in data_fields %}
+{% if field.array_length is not none or field.max_length is not none %}
+    private final {{ field.java_type }} {{ field.name }};
+{% else %}
+    public final {{ field.java_type }} {{ field.name }};
+{% endif %}
+{% endfor %}
+
+    public {{ type_name }}({% for field in data_fields %}{{ field.java_type }} {{ field.name }}{% if not loop.last %}, {% endif %}{% endfor %}) {
+{% for field in data_fields %}
+{% if field.array_length is not none %}
+        Objects.requireNonNull({{ field.name }}, "{{ field.name }}");
+        if ({{ field.name }}.length != {{ field.array_length }}) {
+            throw new IllegalArgumentException("{{ field.name }} requires length {{ field.array_length }}");
+        }
+        {{ field.java_type }} {{ field.name }}Copy_ = Arrays.copyOf({{ field.name }}, {{ field.array_length }});
+{% if field.composite_java_type is not none %}
+        for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
+            Objects.requireNonNull({{ field.name }}Copy_[i_], "{{ field.name }}[" + i_ + "]");
+        }
+{% elif not field.skip_range_check %}
+        for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
+            long element_ = {{ field.name }}Copy_[i_];
+            if (element_ < {{ field.minimum }}L || element_ > {{ field.maximum }}L) {
+                throw new IllegalArgumentException("{{ field.name }}[" + i_ + "] is outside [{{ field.minimum }}, {{ field.maximum }}]");
+            }
+        }
+{% endif %}
+        this.{{ field.name }} = {{ field.name }}Copy_;
+{% elif field.max_length is not none %}
+        Objects.requireNonNull({{ field.name }}, "{{ field.name }}");
+        if ({{ field.name }}.length > {{ field.max_length }}) {
+            throw new IllegalArgumentException("{{ field.name }} length " + {{ field.name }}.length + " exceeds capacity {{ field.max_length }}");
+        }
+        {{ field.java_type }} {{ field.name }}Copy_ = Arrays.copyOf({{ field.name }}, {{ field.name }}.length);
+{% if field.composite_java_type is not none %}
+        for (int i_ = 0; i_ < {{ field.name }}Copy_.length; i_++) {
+            Objects.requireNonNull({{ field.name }}Copy_[i_], "{{ field.name }}[" + i_ + "]");
+        }
+{% elif not field.skip_range_check %}
+        for (int i_ = 0; i_ < {{ field.name }}Copy_.length; i_++) {
+            long element_ = {{ field.name }}Copy_[i_];
+            if (element_ < {{ field.minimum }}L || element_ > {{ field.maximum }}L) {
+                throw new IllegalArgumentException("{{ field.name }}[" + i_ + "] is outside [{{ field.minimum }}, {{ field.maximum }}]");
+            }
+        }
+{% endif %}
+        this.{{ field.name }} = {{ field.name }}Copy_;
+{% elif field.composite_java_type is not none %}
+        Objects.requireNonNull({{ field.name }}, "{{ field.name }}");
+        this.{{ field.name }} = {{ field.name }};
+{% else %}
+{% if not field.skip_range_check %}
+        if ({{ field.name }} < {{ field.minimum }}L || {{ field.name }} > {{ field.maximum }}L) {
+            throw new IllegalArgumentException("{{ field.name }} is outside [{{ field.minimum }}, {{ field.maximum }}]");
+        }
+{% endif %}
+        this.{{ field.name }} = {{ field.name }};
+{% endif %}
+{% endfor %}
+    }
+{% for field in data_fields %}
+{% if field.array_length is not none or field.max_length is not none %}
+
+    public {{ field.java_type }} {{ field.name }}() {
+        return Arrays.copyOf(this.{{ field.name }}, this.{{ field.name }}.length);
+    }
+{% endif %}
+{% endfor %}
+{% if has_variable_fields %}
+
+    public int serializedSize() {
+{% if has_aligned_fields %}
+        int bitLength = 0;
+{% for field in fields %}
+{% if field.composite_java_type is not none %}
+        bitLength = (bitLength + 7) & ~7;
+{% if field.array_length is not none %}
+        for (int i_ = 0; i_ < {{ field.array_length }}; i_++) {
+            int elBytes_ = {{ "this." + field.name + "[i_].serializedSize()" if field.composite_has_serialized_size_method else (field.element_java_type + ".SERIALIZED_SIZE") }};
+            bitLength += {{ "(4 + elBytes_) * 8" if field.composite_is_delimited else "elBytes_ * 8" }};
+        }
+{% elif field.max_length is not none %}
+        bitLength += {{ field.length_bit_length }};
+        for (int i_ = 0; i_ < this.{{ field.name }}.length; i_++) {
+            int elBytes_ = {{ "this." + field.name + "[i_].serializedSize()" if field.composite_has_serialized_size_method else (field.element_java_type + ".SERIALIZED_SIZE") }};
+            bitLength += {{ "(4 + elBytes_) * 8" if field.composite_is_delimited else "elBytes_ * 8" }};
+        }
+{% else %}
+{% if field.composite_is_delimited %}
+        bitLength += (4 + {{ ("this." + field.name + ".serializedSize()") if field.composite_has_serialized_size_method else (field.java_type + ".SERIALIZED_SIZE") }}) * 8;
+{% else %}
+        bitLength += {{ ("this." + field.name + ".serializedSize()") if field.composite_has_serialized_size_method else (field.java_type + ".SERIALIZED_SIZE") }} * 8;
+{% endif %}
+{% endif %}
+{% elif field.max_length is not none %}
+        bitLength += {{ field.length_bit_length }} + this.{{ field.name }}.length * {{ field.bit_length }};
+{% elif field.array_length is not none %}
+        bitLength += {{ field.array_length * field.bit_length }};
+{% else %}
+        bitLength += {{ field.bit_length }};
+{% endif %}
+{% endfor %}
+{% else %}
+        int bitLength = {{ fixed_bit_length }};
+{% for field in fields %}
+{% if field.max_length is not none %}
+        bitLength += {{ field.length_bit_length }} + this.{{ field.name }}.length * {{ field.bit_length }};
+{% endif %}
+{% endfor %}
+{% endif %}
+        return (bitLength + 7) >>> 3;
+    }
+
+    public byte[] serialize() {
+        return serialize(new byte[serializedSize()]);
+    }
+{% else %}
+
+    public byte[] serialize() {
+        return serialize(new byte[SERIALIZED_SIZE]);
+    }
+{% endif %}
+
+    public byte[] serialize(byte[] destination) {
+        Objects.requireNonNull(destination, "destination");
+        int requiredSize = {{ "serializedSize()" if has_variable_fields else "SERIALIZED_SIZE" }};
+        if (destination.length < requiredSize) {
+            throw new IllegalArgumentException("destination requires at least " + requiredSize + " bytes");
+        }
+        Arrays.fill(destination, 0, requiredSize, (byte) 0);
+        int bitOffset = 0;
+{% for field in fields %}
+{% if field.is_padding %}
+        bitOffset += {{ field.bit_length }};
+{% elif field.composite_java_type is not none %}
+        bitOffset = (bitOffset + 7) & ~7;
+{% if field.array_length is not none or field.max_length is not none %}
+{% if field.max_length is not none %}
+        DsdlBitCodec.write(destination, bitOffset, {{ field.length_bit_length }}, this.{{ field.name }}.length);
+        bitOffset += {{ field.length_bit_length }};
+{% endif %}
+        for (int i_ = 0; i_ < this.{{ field.name }}.length; i_++) {
+            byte[] elBytes_ = this.{{ field.name }}[i_].serialize();
+{% if field.composite_is_delimited %}
+            DsdlBitCodec.write(destination, bitOffset, 32, elBytes_.length);
+            bitOffset += 32;
+{% endif %}
+            System.arraycopy(elBytes_, 0, destination, bitOffset >>> 3, elBytes_.length);
+            bitOffset += elBytes_.length * 8;
+        }
+{% else %}
+        byte[] {{ field.name }}Bytes_ = this.{{ field.name }}.serialize();
+{% if field.composite_is_delimited %}
+        DsdlBitCodec.write(destination, bitOffset, 32, {{ field.name }}Bytes_.length);
+        bitOffset += 32;
+{% endif %}
+        System.arraycopy({{ field.name }}Bytes_, 0, destination, bitOffset >>> 3, {{ field.name }}Bytes_.length);
+        bitOffset += {{ field.name }}Bytes_.length * 8;
+{% endif %}
+{% elif field.array_length is not none or field.max_length is not none %}
+{% if field.max_length is not none %}
+        DsdlBitCodec.write(destination, bitOffset, {{ field.length_bit_length }}, this.{{ field.name }}.length);
+        bitOffset += {{ field.length_bit_length }};
+{% endif %}
+        for (int i_ = 0; i_ < this.{{ field.name }}.length; i_++) {
+{% if field.is_boolean %}
+            DsdlBitCodec.write(destination, bitOffset, 1, this.{{ field.name }}[i_] ? 1L : 0L);
+{% elif field.float_bits == 16 %}
+            DsdlBitCodec.writeFloat16(destination, bitOffset, this.{{ field.name }}[i_]);
+{% elif field.float_bits == 32 %}
+            DsdlBitCodec.writeFloat32(destination, bitOffset, this.{{ field.name }}[i_]);
+{% elif field.float_bits == 64 %}
+            DsdlBitCodec.writeFloat64(destination, bitOffset, this.{{ field.name }}[i_]);
+{% else %}
+            DsdlBitCodec.write(destination, bitOffset, {{ field.bit_length }}, this.{{ field.name }}[i_]);
+{% endif %}
+            bitOffset += {{ field.bit_length }};
+        }
+{% else %}
+{% if field.is_boolean %}
+        DsdlBitCodec.write(destination, bitOffset, 1, this.{{ field.name }} ? 1L : 0L);
+{% elif field.float_bits == 16 %}
+        DsdlBitCodec.writeFloat16(destination, bitOffset, this.{{ field.name }});
+{% elif field.float_bits == 32 %}
+        DsdlBitCodec.writeFloat32(destination, bitOffset, this.{{ field.name }});
+{% elif field.float_bits == 64 %}
+        DsdlBitCodec.writeFloat64(destination, bitOffset, this.{{ field.name }});
+{% else %}
+        DsdlBitCodec.write(destination, bitOffset, {{ field.bit_length }}, this.{{ field.name }});
+{% endif %}
+        bitOffset += {{ field.bit_length }};
+{% endif %}
+{% endfor %}
+        return destination;
+    }
+
+    public static {{ type_name }} deserialize(byte[] source) {
+        Objects.requireNonNull(source, "source");
+        int bitOffset = 0;
+{% for field in fields %}
+{% if field.is_padding %}
+        bitOffset += {{ field.bit_length }};
+{% elif field.composite_java_type is not none %}
+        bitOffset = (bitOffset + 7) & ~7;
+{% if field.array_length is not none or field.max_length is not none %}
+{% if field.max_length is not none %}
+        long {{ field.name }}Length_ = DsdlBitCodec.read(source, bitOffset, {{ field.length_bit_length }}, false);
+        bitOffset += {{ field.length_bit_length }};
+        if (Long.compareUnsigned({{ field.name }}Length_, {{ field.max_length }}L) > 0) {
+            throw new IllegalArgumentException("{{ field.name }} length " + Long.toUnsignedString({{ field.name }}Length_) + " exceeds capacity {{ field.max_length }}");
+        }
+        int {{ field.name }}Count_ = (int) {{ field.name }}Length_;
+{% else %}
+        int {{ field.name }}Count_ = {{ field.array_length }};
+{% endif %}
+        {{ field.element_java_type }}[] {{ field.name }} = new {{ field.element_java_type }}[{{ field.name }}Count_];
+        for (int i_ = 0; i_ < {{ field.name }}Count_; i_++) {
+{% if field.composite_is_delimited %}
+            long elDelimBytes_ = DsdlBitCodec.read(source, bitOffset, 32, false);
+            bitOffset += 32;
+            int elByteOffset_ = bitOffset >>> 3;
+            long elRemainingBytes_ = Math.max(0L, (long) source.length - elByteOffset_);
+            if (Long.compareUnsigned(elDelimBytes_, elRemainingBytes_) > 0) {
+                throw new IllegalArgumentException(
+                        "{{ field.name }}[" + i_ + "] delimiter specifies " + Long.toUnsignedString(elDelimBytes_)
+                                + " bytes, only " + elRemainingBytes_ + " bytes remain");
+            }
+            int elBoundedCount_ = (int) elDelimBytes_;
+            byte[] elSlice_ = Arrays.copyOfRange(source, elByteOffset_, elByteOffset_ + elBoundedCount_);
+            {{ field.name }}[i_] = {{ field.element_java_type }}.deserialize(elSlice_);
+            bitOffset += elBoundedCount_ * 8;
+{% else %}
+            int elByteOffset_ = bitOffset >>> 3;
+            byte[] elSlice_ = elByteOffset_ < source.length
+                    ? Arrays.copyOfRange(source, elByteOffset_, source.length)
+                    : new byte[0];
+            {{ field.element_java_type }} elDecoded_ = {{ field.element_java_type }}.deserialize(elSlice_);
+            {{ field.name }}[i_] = elDecoded_;
+            bitOffset += {{ "elDecoded_.serializedSize()" if field.composite_has_serialized_size_method else (field.element_java_type + ".SERIALIZED_SIZE") }} * 8;
+{% endif %}
+        }
+{% else %}
+{% if field.composite_is_delimited %}
+        long {{ field.name }}DelimBytes_ = DsdlBitCodec.read(source, bitOffset, 32, false);
+        bitOffset += 32;
+        int {{ field.name }}ByteOffset_ = bitOffset >>> 3;
+        long {{ field.name }}RemainingBytes_ = Math.max(0L, (long) source.length - {{ field.name }}ByteOffset_);
+        if (Long.compareUnsigned({{ field.name }}DelimBytes_, {{ field.name }}RemainingBytes_) > 0) {
+            throw new IllegalArgumentException(
+                    "{{ field.name }} delimiter specifies " + Long.toUnsignedString({{ field.name }}DelimBytes_)
+                            + " bytes, only " + {{ field.name }}RemainingBytes_ + " bytes remain");
+        }
+        int {{ field.name }}BoundedCount_ = (int) {{ field.name }}DelimBytes_;
+        byte[] {{ field.name }}Slice_ = Arrays.copyOfRange(
+                source, {{ field.name }}ByteOffset_, {{ field.name }}ByteOffset_ + {{ field.name }}BoundedCount_);
+        {{ field.java_type }} {{ field.name }} = {{ field.java_type }}.deserialize({{ field.name }}Slice_);
+        bitOffset += {{ field.name }}BoundedCount_ * 8;
+{% else %}
+        int {{ field.name }}ByteOffset_ = bitOffset >>> 3;
+        byte[] {{ field.name }}Slice_ = {{ field.name }}ByteOffset_ < source.length
+                ? Arrays.copyOfRange(source, {{ field.name }}ByteOffset_, source.length)
+                : new byte[0];
+        {{ field.java_type }} {{ field.name }} = {{ field.java_type }}.deserialize({{ field.name }}Slice_);
+        bitOffset += {{ (field.name + ".serializedSize()") if field.composite_has_serialized_size_method else (field.java_type + ".SERIALIZED_SIZE") }} * 8;
+{% endif %}
+{% endif %}
+{% elif field.array_length is not none or field.max_length is not none %}
+{% if field.max_length is not none %}
+        long {{ field.name }}Length_ = DsdlBitCodec.read(source, bitOffset, {{ field.length_bit_length }}, false);
+        bitOffset += {{ field.length_bit_length }};
+        if (Long.compareUnsigned({{ field.name }}Length_, {{ field.max_length }}L) > 0) {
+            throw new IllegalArgumentException("{{ field.name }} length " + Long.toUnsignedString({{ field.name }}Length_) + " exceeds capacity {{ field.max_length }}");
+        }
+        int {{ field.name }}Count_ = (int) {{ field.name }}Length_;
+{% else %}
+        int {{ field.name }}Count_ = {{ field.array_length }};
+{% endif %}
+        {{ field.java_type }} {{ field.name }} = new {{ field.element_java_type }}[{{ field.name }}Count_];
+        for (int i_ = 0; i_ < {{ field.name }}Count_; i_++) {
+{% if field.is_boolean %}
+            {{ field.name }}[i_] = DsdlBitCodec.read(source, bitOffset, 1, false) != 0L;
+{% elif field.float_bits == 16 %}
+            {{ field.name }}[i_] = DsdlBitCodec.readFloat16(source, bitOffset);
+{% elif field.float_bits == 32 %}
+            {{ field.name }}[i_] = DsdlBitCodec.readFloat32(source, bitOffset);
+{% elif field.float_bits == 64 %}
+            {{ field.name }}[i_] = DsdlBitCodec.readFloat64(source, bitOffset);
+{% else %}
+            {{ field.name }}[i_] = DsdlBitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }});
+{% endif %}
+            bitOffset += {{ field.bit_length }};
+        }
+{% else %}
+{% if field.is_boolean %}
+        boolean {{ field.name }} = DsdlBitCodec.read(source, bitOffset, 1, false) != 0L;
+{% elif field.float_bits == 16 %}
+        float {{ field.name }} = DsdlBitCodec.readFloat16(source, bitOffset);
+{% elif field.float_bits == 32 %}
+        float {{ field.name }} = DsdlBitCodec.readFloat32(source, bitOffset);
+{% elif field.float_bits == 64 %}
+        double {{ field.name }} = DsdlBitCodec.readFloat64(source, bitOffset);
+{% else %}
+        long {{ field.name }} = DsdlBitCodec.read(source, bitOffset, {{ field.bit_length }}, {{ "true" if field.signed else "false" }});
+{% endif %}
+        bitOffset += {{ field.bit_length }};
+{% endif %}
+{% endfor %}
+        return new {{ type_name }}({% for field in data_fields %}{{ field.name }}{% if not loop.last %}, {% endif %}{% endfor %});
+    }
+}

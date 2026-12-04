@@ -1,0 +1,4 @@
+@sealed
+uint8 class
+bool default
+uint4[<=2] serialize

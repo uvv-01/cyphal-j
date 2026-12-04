@@ -1,0 +1,13 @@
+@sealed
+float16 f16
+void3
+float32 f32
+float64 f64
+uint40 u40
+int48 i48
+uint64 u64
+int64 i64
+Item.1.0[2] fixed_items
+DelimItem.1.0[<=3] var_delim
+void5
+bool tail_flag

@@ -1,0 +1,3 @@
+uint8 code
+float16 gain
+@extent 64

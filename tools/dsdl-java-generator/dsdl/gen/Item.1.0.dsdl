@@ -1,0 +1,3 @@
+@sealed
+uint8 id
+uint4[<=3] vals

@@ -1,0 +1,45 @@
+# Cyphal-J Build-Time DSDL-to-Java Generator
+
+Build-time DSDL-to-Java 8 code generator targeting [`io.github.cyphalj.dsdl.DsdlBitCodec`](../../src/main/java/io/github/cyphalj/dsdl/DsdlBitCodec.java).
+Generated Java sources depend only on `java.base` and compile cleanly under `--release 8` (classfile major version `52`), preserving Cyphal-J's pure-Java runtime boundary (`ADR-010`).
+
+## Toolchain Lock
+
+Pinned dependencies in `requirements.lock` (verified inside `/home/cyphal/tools/dsdl-venv` on Ubuntu 24.04):
+
+- `pydsdl==1.25.0`
+- `Jinja2==3.1.6`
+- `MarkupSafe==3.0.4`
+- `nunavut==3.1.1` (present in the pinned toolchain lock; rendering in `generate.py` uses `Jinja2` + `pydsdl`)
+
+## CLI Usage
+
+```bash
+python3 generate.py --dsdl <root-dir> [--dsdl <root-dir> ...] [--lookup <lookup-root> ...] --out <java-output-dir>
+```
+
+Each `--dsdl` directory must contain one or more DSDL root-namespace subdirectories (following `pydsdl.read_namespace` rules without nested root namespaces).
+
+## Supported vs Rejected DSDL Features
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Booleans (`bool`) | Supported | 1-bit DSDL encoding (`DsdlBitCodec.readBoolean` / `writeBoolean`) |
+| Unsigned integers (`uint1..uint64`) | Supported | 1â€“64 bit LSB-first bit-level packing; `uint64` stored in `long` |
+| Signed integers (`int2..int64`) | Supported | 2â€“64 bit two's-complement sign extension |
+| Truncated vs saturated integer cast mode | Supported | Saturation applied on serialization for saturated fields |
+| IEEE-754 floats (`float16`, `float32`, `float64`) | Supported | Round-to-nearest-even `float16` conversion in `DsdlBitCodec` |
+| Void padding (`void1..void64`) in structures | Supported | Zero-filled on serialization; skipped on deserialization |
+| Fixed & variable arrays (`T[N]`, `T[<=N]`) | Supported | Fixed and variable arrays of scalars and composites; implicit zero-extension past short payloads |
+| Nested composites (`@sealed` and `@extent` delimited) | Supported | 32-bit delimiter header written/validated on serialization/deserialization |
+| Unions (`@union`, `@sealed`, `@extent`) | Supported | Static factory constructors per variant + tag validation; `void` in unions rejected |
+| Service request/response pairs | Supported | Emits `<Name>Request` and `<Name>Response` Java types |
+| Java keyword / `_` identifier mangling | Supported | Appends `_`; post-mangle name collisions rejected explicitly |
+| Byte-aligned fast paths & string conveniences | Excluded | All fields encoded bit-accurately via `DsdlBitCodec` |
+| CAN FD >8B single-frame transport framing | Excluded | Transport framing remains Classic CAN 2.0B (handled by `CyphalMessageNode`) |
+
+## Verification
+
+```bash
+/home/cyphal/tools/dsdl-venv/bin/python -m unittest discover -s tests -p "test_*.py" -v
+```
