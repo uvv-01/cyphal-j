@@ -1,0 +1,8 @@
+p4_case_06 (iface=vcan0, tx_rc=0, rx_rc=0)
+--- TX (c/adversarial_tx) ---
+LC_ADVERSARIAL_AND_VALID_OK
+--- RX (java/adversarial_rx) ---
+READY
+JAVA_P4_ADVERSARIAL_RX_OK malformed=5 dispatched=1
+--- Frames captured ---
+10 /home/cyphal/projects/cyphal-j/research/phase-4/evidence/p4_case_06.candump

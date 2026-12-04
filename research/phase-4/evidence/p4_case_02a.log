@@ -1,0 +1,8 @@
+p4_case_02a (iface=vcan0, tx_rc=0, rx_rc=0)
+--- TX (c/rollover_tx) ---
+LC_ROLLOVER_TX_OK count=35
+--- RX (java/rollover_rx) ---
+READY
+JAVA_P4_ROLLOVER_RX_OK count=35
+--- Frames captured ---
+52 /home/cyphal/projects/cyphal-j/research/phase-4/evidence/p4_case_02a.candump

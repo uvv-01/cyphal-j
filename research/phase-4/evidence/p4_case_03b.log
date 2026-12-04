@@ -1,0 +1,8 @@
+p4_case_03b (iface=vcan0, tx_rc=0, rx_rc=0)
+--- TX (java/anon_tx) ---
+JAVA_P4_ANON_TX_OK
+--- RX (c/anon_rx) ---
+READY
+LC_ANON_RX_OK remote_node_id=255
+--- Frames captured ---
+1 /home/cyphal/projects/cyphal-j/research/phase-4/evidence/p4_case_03b.candump
