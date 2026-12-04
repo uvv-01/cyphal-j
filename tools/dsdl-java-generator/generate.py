@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import math
 import re
+import struct
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional
@@ -28,6 +30,10 @@ RESERVED_MEMBER_NAMES = frozenset(
     "serialize deserialize serializedSize toString hashCode equals getClass wait notify notifyAll clone finalize".split()
 )
 UNION_RESERVED_MEMBER_NAMES = RESERVED_MEMBER_NAMES | frozenset("tag variant".split())
+STATIC_MEMBER_NAMES = frozenset(
+    "EXTENT_BYTES MIN_SERIALIZED_SIZE MAX_SERIALIZED_SIZE SERIALIZED_SIZE".split()
+)
+UNION_STATIC_MEMBER_NAMES = STATIC_MEMBER_NAMES | frozenset("TAG_BIT_LENGTH Variant".split())
 
 
 def mangle_identifier(name: str, extra_reserved: frozenset[str] = frozenset()) -> str:
@@ -61,13 +67,30 @@ def _java_type_ref(current_package: str, target_package: str, target_name: str) 
     return f"{target_package}.{target_name}"
 
 
-def _composite_name_parts(dsdl_type: pydsdl.CompositeType) -> tuple[str, str]:
+def _composite_name_parts(
+    dsdl_type: pydsdl.CompositeType,
+    multi_version_names: frozenset[str] = frozenset(),
+) -> tuple[str, str]:
     raw_package = dsdl_type.namespace_components
     package_parts = [mangle_identifier(part) for part in raw_package]
-    type_name = mangle_identifier(dsdl_type.short_name, RESERVED_MEMBER_NAMES)
     if not package_parts:
         raise ValueError(f"Empty namespace for {dsdl_type.full_name}")
+    short_base = mangle_identifier(dsdl_type.short_name, RESERVED_MEMBER_NAMES)
+    if dsdl_type.full_name in multi_version_names:
+        version = dsdl_type.version
+        versioned = f"{short_base}_{int(version.major)}_{int(version.minor)}"
+        type_name = mangle_identifier(versioned, RESERVED_MEMBER_NAMES)
+    else:
+        type_name = short_base
     return ".".join(package_parts), type_name
+
+
+@dataclass(frozen=True)
+class Constant:
+    name: str
+    dsdl_name: str
+    java_type: str
+    java_literal: str
 
 
 @dataclass(frozen=True)
@@ -109,6 +132,7 @@ class Type:
     has_aligned_fields: bool
     fixed_bit_length: int
     fields: tuple[Field, ...]
+    constants: tuple[Constant, ...] = ()
     is_union: bool = False
     tag_bit_length: Optional[int] = None
     is_delimited: bool = False
@@ -190,15 +214,111 @@ def _describe_primitive_or_padding_field(
     raise ValueError(f"Unsupported field data type: {dsdl_type.full_name}.{dsdl_name} ({data_type})")
 
 
+def _describe_constant(
+    dsdl_type: pydsdl.CompositeType,
+    constant: pydsdl.Constant,
+    reserved_static: frozenset[str],
+    forbidden_names: set[str],
+) -> Constant:
+    java_name = mangle_identifier(constant.name, RESERVED_MEMBER_NAMES)
+    if java_name in reserved_static or java_name in forbidden_names:
+        raise ValueError(
+            f"Constant name collides with class member in {dsdl_type.full_name}: "
+            f"{constant.name!r} -> {java_name!r}"
+        )
+    data_type = constant.data_type
+    if isinstance(data_type, pydsdl.BooleanType):
+        if data_type.alignment_requirement != 1 or data_type.bit_length != 1:
+            raise ValueError(f"Unsupported boolean constant layout in {dsdl_type.full_name}.{constant.name}")
+        return Constant(
+            name=java_name,
+            dsdl_name=constant.name,
+            java_type="boolean",
+            java_literal="true" if bool(constant.value.native_value) else "false",
+        )
+    if isinstance(data_type, pydsdl.IntegerType):
+        if data_type.alignment_requirement != 1 or data_type.bit_length < 1 or data_type.bit_length > 64:
+            raise ValueError(
+                f"Integer constant width out of [1, 64] bounds in {dsdl_type.full_name}.{constant.name}: "
+                f"{data_type.bit_length}"
+            )
+        value = int(constant.value.native_value)
+        if isinstance(data_type, pydsdl.UnsignedIntegerType) and value > 0x7FFFFFFFFFFFFFFF:
+            literal = f"0x{value:016X}L"
+        elif value == -9223372036854775808:
+            literal = "-9223372036854775808L"
+        else:
+            literal = f"{value}L"
+        return Constant(
+            name=java_name,
+            dsdl_name=constant.name,
+            java_type="long",
+            java_literal=literal,
+        )
+    if isinstance(data_type, pydsdl.FloatType):
+        if data_type.alignment_requirement != 1 or data_type.bit_length not in (16, 32, 64):
+            raise ValueError(f"Unsupported float constant type in {dsdl_type.full_name}.{constant.name}: {data_type}")
+        raw_float = float(constant.value.native_value)
+        if data_type.bit_length in (16, 32):
+            try:
+                f32 = struct.unpack("<f", struct.pack("<f", raw_float))[0]
+            except OverflowError:
+                f32 = math.copysign(math.inf, raw_float)
+            if math.isnan(f32):
+                literal = "Float.NaN"
+            elif math.isinf(f32):
+                literal = "Float.NEGATIVE_INFINITY" if f32 < 0 else "Float.POSITIVE_INFINITY"
+            elif f32 == 0.0 and math.copysign(1.0, f32) < 0:
+                literal = "-0.0f"
+            elif f32 == 0.0:
+                literal = "0.0f"
+            else:
+                literal = f"{f32!r}f"
+            return Constant(
+                name=java_name,
+                dsdl_name=constant.name,
+                java_type="float",
+                java_literal=literal,
+            )
+        if math.isnan(raw_float):
+            literal = "Double.NaN"
+        elif math.isinf(raw_float):
+            literal = "Double.NEGATIVE_INFINITY" if raw_float < 0 else "Double.POSITIVE_INFINITY"
+        elif raw_float == 0.0 and math.copysign(1.0, raw_float) < 0:
+            literal = "-0.0d"
+        elif raw_float == 0.0:
+            literal = "0.0d"
+        else:
+            literal = f"{raw_float!r}d"
+        return Constant(
+            name=java_name,
+            dsdl_name=constant.name,
+            java_type="double",
+            java_literal=literal,
+        )
+    raise ValueError(f"Unsupported constant type in {dsdl_type.full_name}.{constant.name}: {data_type}")
+
+
+def _composite_version_key(comp_type: pydsdl.CompositeType) -> str:
+    actual = comp_type.inner_type if isinstance(comp_type, pydsdl.DelimitedType) else comp_type
+    ver = actual.version
+    return f"{actual.full_name}:{int(ver.major)}.{int(ver.minor)}"
+
+
 def _describe_composite_meta(
     comp_type: pydsdl.CompositeType,
     parent_package: str,
     nested_types: dict[str, Type],
+    multi_version_names: frozenset[str] = frozenset(),
 ) -> tuple[str, int, int, bool, bool, bool]:
-    key = comp_type.full_name_and_version if hasattr(comp_type, "full_name_and_version") else str(comp_type)
+    key = _composite_version_key(comp_type)
     nested = nested_types.get(key)
     if nested is None:
-        nested = describe_type(comp_type, nested_types=nested_types)
+        nested = describe_type(
+            comp_type,
+            nested_types=nested_types,
+            multi_version_names=multi_version_names,
+        )
         nested_types[key] = nested
     if nested.is_delimited:
         assert nested.extent_bytes is not None
@@ -225,6 +345,7 @@ def _describe_field(
     attribute: pydsdl.Field,
     nested_types: dict[str, Type],
     reserved_member_names: frozenset[str],
+    multi_version_names: frozenset[str] = frozenset(),
 ) -> Field:
     if isinstance(attribute, pydsdl.PaddingField):
         void_type = attribute.data_type
@@ -251,7 +372,7 @@ def _describe_field(
         if isinstance(elem, pydsdl.CompositeType):
             if elem.alignment_requirement != 8:
                 raise ValueError(f"Expected 8-bit composite element alignment in {parent_type.full_name}.{attribute.name}")
-            ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(elem, parent_package, nested_types)
+            ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(elem, parent_package, nested_types, multi_version_names)
             return Field(
                 name=java_name,
                 dsdl_name=attribute.name,
@@ -286,7 +407,7 @@ def _describe_field(
         if isinstance(elem, pydsdl.CompositeType):
             if elem.alignment_requirement != 8:
                 raise ValueError(f"Expected 8-bit composite element alignment in {parent_type.full_name}.{attribute.name}")
-            ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(elem, parent_package, nested_types)
+            ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(elem, parent_package, nested_types, multi_version_names)
             return Field(
                 name=java_name,
                 dsdl_name=attribute.name,
@@ -316,7 +437,7 @@ def _describe_field(
     if isinstance(data_type, pydsdl.CompositeType):
         if data_type.alignment_requirement != 8:
             raise ValueError(f"Only 8-bit-aligned composite fields are supported: {parent_type.full_name}.{attribute.name}")
-        ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(data_type, parent_package, nested_types)
+        ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(data_type, parent_package, nested_types, multi_version_names)
         return Field(
             name=java_name,
             dsdl_name=attribute.name,
@@ -399,6 +520,7 @@ def describe_type(
     nested_types: Optional[dict[str, Type]] = None,
     package_override: Optional[str] = None,
     name_override: Optional[str] = None,
+    multi_version_names: frozenset[str] = frozenset(),
 ) -> Type:
     cache = nested_types if nested_types is not None else {}
     if isinstance(dsdl_type, pydsdl.DelimitedType):
@@ -420,6 +542,7 @@ def describe_type(
             nested_types=cache,
             package_override=package_override,
             name_override=name_override,
+            multi_version_names=multi_version_names,
         )
         return replace(inner, is_delimited=True, extent_bytes=extent_bytes)
 
@@ -427,27 +550,39 @@ def describe_type(
     if not isinstance(dsdl_type, (pydsdl.StructureType, pydsdl.UnionType)):
         raise ValueError(f"Unsupported composite type: {dsdl_type.full_name}")
 
-    default_package, default_name = _composite_name_parts(dsdl_type)
+    default_package, default_name = _composite_name_parts(dsdl_type, multi_version_names)
     package_name = package_override if package_override is not None else default_package
     type_name = name_override if name_override is not None else default_name
     reserved = UNION_RESERVED_MEMBER_NAMES if is_union else RESERVED_MEMBER_NAMES
+    reserved_static = UNION_STATIC_MEMBER_NAMES if is_union else STATIC_MEMBER_NAMES
 
     raw_fields: list[Field] = []
+    raw_constants: list[Constant] = []
     seen_field_names: set[str] = set()
+    seen_constant_names: set[str] = set()
     for attribute in dsdl_type.attributes:
-        if not isinstance(attribute, pydsdl.Field):
-            continue
-        if is_union and isinstance(attribute, pydsdl.PaddingField):
-            raise ValueError(f"Padding fields are not supported inside unions: {dsdl_type.full_name}")
-        described = _describe_field(dsdl_type, package_name, attribute, cache, reserved)
-        if not described.is_padding:
-            if described.name in seen_field_names:
-                raise ValueError(
-                    f"Field names collide after Java identifier mangling in {dsdl_type.full_name}: "
-                    f"{attribute.name!r} -> {described.name!r}"
-                )
-            seen_field_names.add(described.name)
-        raw_fields.append(described)
+        if isinstance(attribute, pydsdl.Field):
+            if is_union and isinstance(attribute, pydsdl.PaddingField):
+                raise ValueError(f"Padding fields are not supported inside unions: {dsdl_type.full_name}")
+            described = _describe_field(
+                dsdl_type, package_name, attribute, cache, reserved, multi_version_names
+            )
+            if not described.is_padding:
+                if described.name in seen_field_names or described.name in seen_constant_names:
+                    raise ValueError(
+                        f"Field names collide after Java identifier mangling in {dsdl_type.full_name}: "
+                        f"{attribute.name!r} -> {described.name!r}"
+                    )
+                seen_field_names.add(described.name)
+            raw_fields.append(described)
+        elif isinstance(attribute, pydsdl.Constant):
+            const_desc = _describe_constant(
+                dsdl_type, attribute, reserved_static, seen_field_names | seen_constant_names
+            )
+            seen_constant_names.add(const_desc.name)
+            raw_constants.append(const_desc)
+        else:
+            raise ValueError(f"Unsupported DSDL attribute in {dsdl_type.full_name}: {attribute!r}")
 
     tag_bit_length: Optional[int] = None
     if is_union:
@@ -510,6 +645,7 @@ def describe_type(
         has_aligned_fields=has_aligned_fields,
         fixed_bit_length=fixed_bit_length,
         fields=tuple(fields),
+        constants=tuple(raw_constants),
         is_union=is_union,
         tag_bit_length=tag_bit_length,
     )
@@ -518,22 +654,58 @@ def describe_type(
 def describe_service(
     dsdl_type: pydsdl.ServiceType,
     nested_types: Optional[dict[str, Type]] = None,
+    multi_version_names: frozenset[str] = frozenset(),
 ) -> tuple[Type, Type]:
     cache = nested_types if nested_types is not None else {}
-    package_name, base_name = _composite_name_parts(dsdl_type)
+    package_name, base_name = _composite_name_parts(dsdl_type, multi_version_names)
     request_type = describe_type(
         dsdl_type.request_type,
         nested_types=cache,
         package_override=package_name,
         name_override=f"{base_name}Request",
+        multi_version_names=multi_version_names,
     )
     response_type = describe_type(
         dsdl_type.response_type,
         nested_types=cache,
         package_override=package_name,
         name_override=f"{base_name}Response",
+        multi_version_names=multi_version_names,
     )
     return request_type, response_type
+
+
+def _collect_versions(items: list[pydsdl.CompositeType]) -> frozenset[str]:
+    versions_by_name: dict[str, set[tuple[int, int]]] = {}
+    visited: set[str] = set()
+
+    def visit_composite(comp: pydsdl.CompositeType) -> None:
+        if isinstance(comp, pydsdl.ServiceType):
+            ver = comp.version
+            versions_by_name.setdefault(comp.full_name, set()).add((int(ver.major), int(ver.minor)))
+            visit_composite(comp.request_type)
+            visit_composite(comp.response_type)
+            return
+        actual = comp.inner_type if isinstance(comp, pydsdl.DelimitedType) else comp
+        key = _composite_version_key(actual)
+        if key in visited:
+            return
+        visited.add(key)
+        ver = actual.version
+        versions_by_name.setdefault(actual.full_name, set()).add((int(ver.major), int(ver.minor)))
+        if hasattr(actual, "attributes"):
+            for attr in actual.attributes:
+                if not isinstance(attr, pydsdl.Field):
+                    continue
+                dt = attr.data_type
+                if isinstance(dt, (pydsdl.FixedLengthArrayType, pydsdl.VariableLengthArrayType)):
+                    dt = dt.element_type
+                if isinstance(dt, pydsdl.CompositeType):
+                    visit_composite(dt)
+
+    for item in items:
+        visit_composite(item)
+    return frozenset(name for name, vers in versions_by_name.items() if len(vers) > 1)
 
 
 def load_types(dsdl_roots: list[Path], lookup_dirs: Optional[list[Path]] = None) -> list[Type]:
@@ -541,15 +713,27 @@ def load_types(dsdl_roots: list[Path], lookup_dirs: Optional[list[Path]] = None)
     result: list[Type] = []
     ns_dirs = [p for root in sorted(dsdl_roots) for p in sorted(root.iterdir()) if p.is_dir()]
     extra_lookups = list(lookup_dirs or ())
+    parsed_all: list[pydsdl.CompositeType] = []
     for ns_dir in ns_dirs:
         peer_lookups = [d for d in (ns_dirs + extra_lookups) if d.resolve() != ns_dir.resolve()]
-        parsed = pydsdl.read_namespace(ns_dir, lookup_directories=[str(d) for d in peer_lookups])
-        for item in parsed:
-            if isinstance(item, pydsdl.ServiceType):
-                req, res = describe_service(item, nested_types=nested_types)
-                result.extend((req, res))
-            else:
-                result.append(describe_type(item, nested_types=nested_types))
+        parsed_all.extend(pydsdl.read_namespace(ns_dir, lookup_directories=[str(d) for d in peer_lookups]))
+    multi_version_names = _collect_versions(parsed_all)
+    for item in parsed_all:
+        if isinstance(item, pydsdl.ServiceType):
+            req, res = describe_service(
+                item,
+                nested_types=nested_types,
+                multi_version_names=multi_version_names,
+            )
+            result.extend((req, res))
+        else:
+            result.append(
+                describe_type(
+                    item,
+                    nested_types=nested_types,
+                    multi_version_names=multi_version_names,
+                )
+            )
     names = [(item.package_name, item.type_name) for item in result]
     if len(names) != len(set(names)):
         raise ValueError("Multiple DSDL types map to the same Java class name")

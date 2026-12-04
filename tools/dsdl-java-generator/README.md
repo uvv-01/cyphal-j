@@ -30,6 +30,8 @@ Each `--dsdl` directory must contain one or more DSDL root-namespace subdirector
 | Truncated vs saturated integer cast mode | Supported | Saturation applied on serialization for saturated fields |
 | IEEE-754 floats (`float16`, `float32`, `float64`) | Supported | Round-to-nearest-even `float16` conversion in `DsdlBitCodec` |
 | Void padding (`void1..void64`) in structures | Supported | Zero-filled on serialization; skipped on deserialization |
+| DSDL constants (`bool`, integers, `uint8` ASCII char literals, floats) | Supported | Emitted as Java `public static final` fields (`long`, `boolean`, `float`, `double`); non-scalar constants rejected |
+| Simultaneous DSDL minor/major versions (`Foo.1.0`, `Foo.1.1`) | Supported | Single-version types keep `<Type>`; multi-version types disambiguate via `<Type>_<major>_<minor>` with versioned cross-references preserved |
 | Fixed & variable arrays (`T[N]`, `T[<=N]`) | Supported | Fixed and variable arrays of scalars and composites; implicit zero-extension past short payloads |
 | Nested composites (`@sealed` and `@extent` delimited) | Supported | 32-bit delimiter header written/validated on serialization/deserialization |
 | Unions (`@union`, `@sealed`, `@extent`) | Supported | Static factory constructors per variant + tag validation; `void` in unions rejected |

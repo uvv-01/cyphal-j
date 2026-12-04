@@ -59,11 +59,10 @@ class DsdlPhase4ConformanceAuditTests(unittest.TestCase):
             generated = generate([dsdl_root], out_dir)
             self.assertEqual(6, len(generated))
 
-            # Verify nested namespace maps to subns.node Java package
+            # Verify nested namespace maps to subns.node Java package and emits DSDL Constants
             self.assertTrue((out_dir / "subns" / "node" / "RegulatedLike.java").is_file())
             reg_java = (out_dir / "subns" / "node" / "RegulatedLike.java").read_text(encoding="utf-8")
-            # Verify documented limitation: DSDL Constant fields are not emitted in Phase 3/4 generator
-            self.assertNotIn("HEALTH_NOMINAL", reg_java)
+            self.assertIn("public static final long HEALTH_NOMINAL = 0L;", reg_java)
 
             javac = shutil.which("javac")
             java_bin = shutil.which("java")
@@ -83,14 +82,14 @@ class DsdlPhase4ConformanceAuditTests(unittest.TestCase):
             )
             self.assertIn("DSDL Phase 4 conformance verification passed.", res.stdout)
 
-    def test_rejects_multi_version_types_and_unsupported_65bit_uint(self) -> None:
+    def test_accepts_compatible_multi_version_types_and_rejects_unsupported_65bit_uint(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            ns = Path(td) / "bad"
+            ns = Path(td) / "goodver"
             ns.mkdir()
             (ns / "Versioned.1.0.dsdl").write_text("uint8 a\n@extent 64\n", encoding="utf-8")
             (ns / "Versioned.1.1.dsdl").write_text("uint16 a\n@extent 64\n", encoding="utf-8")
-            with self.assertRaises(ValueError):
-                load_types([Path(td)])
+            types = load_types([Path(td)])
+            self.assertEqual(["Versioned_1_0", "Versioned_1_1"], sorted(t.type_name for t in types))
 
         with tempfile.TemporaryDirectory() as td:
             ns = Path(td) / "wide"

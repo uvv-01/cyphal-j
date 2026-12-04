@@ -17,6 +17,9 @@ public final class {{ type_name }} {
 {% else %}
     public static final int SERIALIZED_SIZE = {{ serialized_size }};
 {% endif %}
+{% for constant in constants %}
+    public static final {{ constant.java_type }} {{ constant.name }} = {{ constant.java_literal }};
+{% endfor %}
 {% for field in data_fields %}
 {% if field.array_length is not none or field.max_length is not none %}
     private final {{ field.java_type }} {{ field.name }};

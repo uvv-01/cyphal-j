@@ -17,6 +17,9 @@ public final class {{ type_name }} {
 {% else %}
     public static final int SERIALIZED_SIZE = {{ serialized_size }};
 {% endif %}
+{% for constant in constants %}
+    public static final {{ constant.java_type }} {{ constant.name }} = {{ constant.java_literal }};
+{% endfor %}
 
     public enum Variant {
 {% for field in fields %}
