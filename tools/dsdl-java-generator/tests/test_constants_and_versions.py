@@ -157,14 +157,14 @@ class DsdlConstantsAndVersioningTests(unittest.TestCase):
             self.assertTrue((out_dir / "uavcan" / "node" / "Mode.java").is_file())
             self.assertTrue((out_dir / "vertest" / "MixedConsumer.java").is_file())
 
-            # Simultaneous minor versions get deterministic _<major>_<minor> suffix
+            # Stable naming keeps the lowest version unversioned and suffixes newer versions
             for expected_rel in [
-                "vertest/Foo_1_0.java",
+                "vertest/Foo.java",
                 "vertest/Foo_1_1.java",
-                "vertest/Wrapper_1_0.java",
+                "vertest/Wrapper.java",
                 "vertest/Wrapper_1_1.java",
-                "vertest/Svc_1_0Request.java",
-                "vertest/Svc_1_0Response.java",
+                "vertest/SvcRequest.java",
+                "vertest/SvcResponse.java",
                 "vertest/Svc_1_1Request.java",
                 "vertest/Svc_1_1Response.java",
             ]:
@@ -240,7 +240,7 @@ class DsdlConstantsAndVersioningTests(unittest.TestCase):
             ns.mkdir()
             (ns / "Foo.1.0.dsdl").write_text("uint8 a\n@extent 64\n", encoding="utf-8")
             (ns / "Foo.1.1.dsdl").write_text("uint16 a\n@extent 64\n", encoding="utf-8")
-            (ns / "Foo_1_0.1.0.dsdl").write_text("uint8 x\n@sealed\n", encoding="utf-8")
+            (ns / "Foo_1_1.1.0.dsdl").write_text("uint8 x\n@sealed\n", encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_types([Path(td)])
 

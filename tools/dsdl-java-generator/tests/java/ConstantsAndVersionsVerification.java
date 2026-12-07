@@ -59,28 +59,28 @@ public final class ConstantsAndVersionsVerification {
     }
 
     private static void verifySimultaneousMinorVersions() {
-        check(Foo_1_0.VER == 10L && Foo_1_1.VER == 11L, "versioned constants preserved");
-        Foo_1_0 f10 = new Foo_1_0(7L);
+        check(Foo.VER == 10L && Foo_1_1.VER == 11L, "versioned constants preserved");
+        Foo f10 = new Foo(7L);
         Foo_1_1 f11 = new Foo_1_1(8L, 1024L);
 
-        Wrapper_1_0 w10 = new Wrapper_1_0(f10);
+        Wrapper w10 = new Wrapper(f10);
         Wrapper_1_1 w11 = new Wrapper_1_1(f11, 55L);
         MixedConsumer mix = new MixedConsumer(f10, f11);
 
-        Wrapper_1_0 w10Dec = Wrapper_1_0.deserialize(w10.serialize());
+        Wrapper w10Dec = Wrapper.deserialize(w10.serialize());
         Wrapper_1_1 w11Dec = Wrapper_1_1.deserialize(w11.serialize());
         MixedConsumer mixDec = MixedConsumer.deserialize(mix.serialize());
 
-        check(w10Dec.item.a == 7L, "Wrapper_1_0 references Foo_1_0");
+        check(w10Dec.item.a == 7L, "Wrapper references Foo");
         check(w11Dec.item.a == 8L && w11Dec.item.b == 1024L && w11Dec.extra == 55L,
                 "Wrapper_1_1 references Foo_1_1");
         check(mixDec.old_foo.a == 7L && mixDec.new_foo.a == 8L && mixDec.new_foo.b == 1024L,
-                "MixedConsumer references both Foo_1_0 and Foo_1_1");
+                "MixedConsumer references both Foo and Foo_1_1");
 
-        Svc_1_0Request s10 = new Svc_1_0Request(f10);
+        SvcRequest s10 = new SvcRequest(f10);
         Svc_1_1Request s11 = new Svc_1_1Request(f11);
-        check(Svc_1_0Request.VER == 10L && Svc_1_1Request.VER == 11L, "versioned service constants");
-        check(Svc_1_0Request.deserialize(s10.serialize()).req.a == 7L, "Svc_1_0Request");
+        check(SvcRequest.VER == 10L && Svc_1_1Request.VER == 11L, "versioned service constants");
+        check(SvcRequest.deserialize(s10.serialize()).req.a == 7L, "SvcRequest");
         check(Svc_1_1Request.deserialize(s11.serialize()).req.b == 1024L, "Svc_1_1Request");
     }
 

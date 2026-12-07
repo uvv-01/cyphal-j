@@ -67,21 +67,31 @@ def _java_type_ref(current_package: str, target_package: str, target_name: str) 
     return f"{target_package}.{target_name}"
 
 
+VERSION_NAMING_POLICIES = ("stable", "versioned")
+
+
 def _composite_name_parts(
     dsdl_type: pydsdl.CompositeType,
-    multi_version_names: frozenset[str] = frozenset(),
+    version_anchors: Optional[dict[str, tuple[int, int]]] = None,
+    version_naming: str = "stable",
 ) -> tuple[str, str]:
+    if version_naming not in VERSION_NAMING_POLICIES:
+        raise ValueError(f"Unsupported version_naming policy {version_naming!r}; expected one of {VERSION_NAMING_POLICIES}")
     raw_package = dsdl_type.namespace_components
     package_parts = [mangle_identifier(part) for part in raw_package]
     if not package_parts:
         raise ValueError(f"Empty namespace for {dsdl_type.full_name}")
     short_base = mangle_identifier(dsdl_type.short_name, RESERVED_MEMBER_NAMES)
-    if dsdl_type.full_name in multi_version_names:
-        version = dsdl_type.version
-        versioned = f"{short_base}_{int(version.major)}_{int(version.minor)}"
-        type_name = mangle_identifier(versioned, RESERVED_MEMBER_NAMES)
+    version = dsdl_type.version
+    ver_tuple = (int(version.major), int(version.minor))
+    if version_naming == "versioned":
+        type_name = mangle_identifier(f"{short_base}_{ver_tuple[0]}_{ver_tuple[1]}", RESERVED_MEMBER_NAMES)
     else:
-        type_name = short_base
+        anchor = None if version_anchors is None else version_anchors.get(dsdl_type.full_name)
+        if anchor is not None and ver_tuple != anchor:
+            type_name = mangle_identifier(f"{short_base}_{ver_tuple[0]}_{ver_tuple[1]}", RESERVED_MEMBER_NAMES)
+        else:
+            type_name = short_base
     return ".".join(package_parts), type_name
 
 
@@ -309,7 +319,8 @@ def _describe_composite_meta(
     comp_type: pydsdl.CompositeType,
     parent_package: str,
     nested_types: dict[str, Type],
-    multi_version_names: frozenset[str] = frozenset(),
+    version_anchors: Optional[dict[str, tuple[int, int]]] = None,
+    version_naming: str = "stable",
 ) -> tuple[str, int, int, bool, bool, bool]:
     key = _composite_version_key(comp_type)
     nested = nested_types.get(key)
@@ -317,7 +328,8 @@ def _describe_composite_meta(
         nested = describe_type(
             comp_type,
             nested_types=nested_types,
-            multi_version_names=multi_version_names,
+            version_anchors=version_anchors,
+            version_naming=version_naming,
         )
         nested_types[key] = nested
     if nested.is_delimited:
@@ -345,7 +357,8 @@ def _describe_field(
     attribute: pydsdl.Field,
     nested_types: dict[str, Type],
     reserved_member_names: frozenset[str],
-    multi_version_names: frozenset[str] = frozenset(),
+    version_anchors: Optional[dict[str, tuple[int, int]]] = None,
+    version_naming: str = "stable",
 ) -> Field:
     if isinstance(attribute, pydsdl.PaddingField):
         void_type = attribute.data_type
@@ -372,7 +385,7 @@ def _describe_field(
         if isinstance(elem, pydsdl.CompositeType):
             if elem.alignment_requirement != 8:
                 raise ValueError(f"Expected 8-bit composite element alignment in {parent_type.full_name}.{attribute.name}")
-            ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(elem, parent_package, nested_types, multi_version_names)
+            ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(elem, parent_package, nested_types, version_anchors, version_naming)
             return Field(
                 name=java_name,
                 dsdl_name=attribute.name,
@@ -407,7 +420,7 @@ def _describe_field(
         if isinstance(elem, pydsdl.CompositeType):
             if elem.alignment_requirement != 8:
                 raise ValueError(f"Expected 8-bit composite element alignment in {parent_type.full_name}.{attribute.name}")
-            ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(elem, parent_package, nested_types, multi_version_names)
+            ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(elem, parent_package, nested_types, version_anchors, version_naming)
             return Field(
                 name=java_name,
                 dsdl_name=attribute.name,
@@ -437,7 +450,7 @@ def _describe_field(
     if isinstance(data_type, pydsdl.CompositeType):
         if data_type.alignment_requirement != 8:
             raise ValueError(f"Only 8-bit-aligned composite fields are supported: {parent_type.full_name}.{attribute.name}")
-        ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(data_type, parent_package, nested_types, multi_version_names)
+        ref, cmin, cmax, cvar, cdelim, chas_var = _describe_composite_meta(data_type, parent_package, nested_types, version_anchors, version_naming)
         return Field(
             name=java_name,
             dsdl_name=attribute.name,
@@ -520,7 +533,8 @@ def describe_type(
     nested_types: Optional[dict[str, Type]] = None,
     package_override: Optional[str] = None,
     name_override: Optional[str] = None,
-    multi_version_names: frozenset[str] = frozenset(),
+    version_anchors: Optional[dict[str, tuple[int, int]]] = None,
+    version_naming: str = "stable",
 ) -> Type:
     cache = nested_types if nested_types is not None else {}
     if isinstance(dsdl_type, pydsdl.DelimitedType):
@@ -542,7 +556,8 @@ def describe_type(
             nested_types=cache,
             package_override=package_override,
             name_override=name_override,
-            multi_version_names=multi_version_names,
+            version_anchors=version_anchors,
+            version_naming=version_naming,
         )
         return replace(inner, is_delimited=True, extent_bytes=extent_bytes)
 
@@ -550,7 +565,7 @@ def describe_type(
     if not isinstance(dsdl_type, (pydsdl.StructureType, pydsdl.UnionType)):
         raise ValueError(f"Unsupported composite type: {dsdl_type.full_name}")
 
-    default_package, default_name = _composite_name_parts(dsdl_type, multi_version_names)
+    default_package, default_name = _composite_name_parts(dsdl_type, version_anchors, version_naming)
     package_name = package_override if package_override is not None else default_package
     type_name = name_override if name_override is not None else default_name
     reserved = UNION_RESERVED_MEMBER_NAMES if is_union else RESERVED_MEMBER_NAMES
@@ -565,7 +580,7 @@ def describe_type(
             if is_union and isinstance(attribute, pydsdl.PaddingField):
                 raise ValueError(f"Padding fields are not supported inside unions: {dsdl_type.full_name}")
             described = _describe_field(
-                dsdl_type, package_name, attribute, cache, reserved, multi_version_names
+                dsdl_type, package_name, attribute, cache, reserved, version_anchors, version_naming
             )
             if not described.is_padding:
                 if described.name in seen_field_names or described.name in seen_constant_names:
@@ -654,28 +669,31 @@ def describe_type(
 def describe_service(
     dsdl_type: pydsdl.ServiceType,
     nested_types: Optional[dict[str, Type]] = None,
-    multi_version_names: frozenset[str] = frozenset(),
+    version_anchors: Optional[dict[str, tuple[int, int]]] = None,
+    version_naming: str = "stable",
 ) -> tuple[Type, Type]:
     cache = nested_types if nested_types is not None else {}
-    package_name, base_name = _composite_name_parts(dsdl_type, multi_version_names)
+    package_name, base_name = _composite_name_parts(dsdl_type, version_anchors, version_naming)
     request_type = describe_type(
         dsdl_type.request_type,
         nested_types=cache,
         package_override=package_name,
         name_override=f"{base_name}Request",
-        multi_version_names=multi_version_names,
+        version_anchors=version_anchors,
+        version_naming=version_naming,
     )
     response_type = describe_type(
         dsdl_type.response_type,
         nested_types=cache,
         package_override=package_name,
         name_override=f"{base_name}Response",
-        multi_version_names=multi_version_names,
+        version_anchors=version_anchors,
+        version_naming=version_naming,
     )
     return request_type, response_type
 
 
-def _collect_versions(items: list[pydsdl.CompositeType]) -> frozenset[str]:
+def _collect_version_anchors(items: list[pydsdl.CompositeType]) -> dict[str, tuple[int, int]]:
     versions_by_name: dict[str, set[tuple[int, int]]] = {}
     visited: set[str] = set()
 
@@ -705,25 +723,49 @@ def _collect_versions(items: list[pydsdl.CompositeType]) -> frozenset[str]:
 
     for item in items:
         visit_composite(item)
-    return frozenset(name for name, vers in versions_by_name.items() if len(vers) > 1)
+    return {name: min(vers) for name, vers in versions_by_name.items()}
 
 
-def load_types(dsdl_roots: list[Path], lookup_dirs: Optional[list[Path]] = None) -> list[Type]:
+def load_types(
+    dsdl_roots: list[Path],
+    lookup_dirs: Optional[list[Path]] = None,
+    version_naming: str = "stable",
+) -> list[Type]:
+    if version_naming not in VERSION_NAMING_POLICIES:
+        raise ValueError(f"Unsupported version_naming policy {version_naming!r}; expected one of {VERSION_NAMING_POLICIES}")
     nested_types: dict[str, Type] = {}
     result: list[Type] = []
-    ns_dirs = [p for root in sorted(dsdl_roots) for p in sorted(root.iterdir()) if p.is_dir()]
+    ns_dirs = sorted(
+        (p for root in dsdl_roots for p in root.iterdir() if p.is_dir()),
+        key=lambda p: (p.name, str(p.resolve())),
+    )
     extra_lookups = list(lookup_dirs or ())
     parsed_all: list[pydsdl.CompositeType] = []
     for ns_dir in ns_dirs:
         peer_lookups = [d for d in (ns_dirs + extra_lookups) if d.resolve() != ns_dir.resolve()]
         parsed_all.extend(pydsdl.read_namespace(ns_dir, lookup_directories=[str(d) for d in peer_lookups]))
-    multi_version_names = _collect_versions(parsed_all)
+
+    seen_type_versions: set[tuple[str, int, int]] = set()
     for item in parsed_all:
+        ver_key = (item.full_name, int(item.version.major), int(item.version.minor))
+        if ver_key in seen_type_versions:
+            raise ValueError(
+                f"Duplicate DSDL definition for {item.full_name}.{ver_key[1]}.{ver_key[2]} across input roots"
+            )
+        seen_type_versions.add(ver_key)
+
+    parsed_sorted = sorted(
+        parsed_all,
+        key=lambda item: (item.full_name, int(item.version.major), int(item.version.minor)),
+    )
+    version_anchors = _collect_version_anchors(parsed_sorted)
+    for item in parsed_sorted:
         if isinstance(item, pydsdl.ServiceType):
             req, res = describe_service(
                 item,
                 nested_types=nested_types,
-                multi_version_names=multi_version_names,
+                version_anchors=version_anchors,
+                version_naming=version_naming,
             )
             result.extend((req, res))
         else:
@@ -731,7 +773,8 @@ def load_types(dsdl_roots: list[Path], lookup_dirs: Optional[list[Path]] = None)
                 describe_type(
                     item,
                     nested_types=nested_types,
-                    multi_version_names=multi_version_names,
+                    version_anchors=version_anchors,
+                    version_naming=version_naming,
                 )
             )
     names = [(item.package_name, item.type_name) for item in result]
@@ -744,6 +787,7 @@ def generate(
     dsdl_roots: Path | list[Path],
     output_dir: Path = DEFAULT_OUTPUT,
     lookup_dirs: Optional[list[Path]] = None,
+    version_naming: str = "stable",
 ) -> list[Path]:
     roots = [dsdl_roots] if isinstance(dsdl_roots, Path) else list(dsdl_roots)
     environment = Environment(
@@ -757,7 +801,7 @@ def generate(
     structure_template = environment.get_template("structure.java.j2")
     union_template = environment.get_template("union.java.j2")
     generated: list[Path] = []
-    for dsdl_type in load_types(roots, lookup_dirs=lookup_dirs):
+    for dsdl_type in load_types(roots, lookup_dirs=lookup_dirs, version_naming=version_naming):
         package_path = Path(*dsdl_type.package_name.split("."))
         destination = output_dir / package_path / f"{dsdl_type.type_name}.java"
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -774,8 +818,19 @@ def main() -> None:
     parser.add_argument("--dsdl", type=Path, action="append", required=True, help="Root directory containing namespace subdirectories")
     parser.add_argument("--lookup", type=Path, action="append", default=[], help="Additional DSDL lookup root")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument(
+        "--version-naming",
+        choices=VERSION_NAMING_POLICIES,
+        default="stable",
+        help="stable keeps the lowest version unversioned (<Name>) and suffixes additional versions (<Name>_<M>_<m>); versioned suffixes all versions",
+    )
     arguments = parser.parse_args()
-    for path in generate(arguments.dsdl, arguments.out, lookup_dirs=arguments.lookup):
+    for path in generate(
+        arguments.dsdl,
+        arguments.out,
+        lookup_dirs=arguments.lookup,
+        version_naming=arguments.version_naming,
+    ):
         print(path)
 
 

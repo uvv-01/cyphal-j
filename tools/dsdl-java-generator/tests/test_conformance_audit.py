@@ -89,7 +89,9 @@ class DsdlPhase4ConformanceAuditTests(unittest.TestCase):
             (ns / "Versioned.1.0.dsdl").write_text("uint8 a\n@extent 64\n", encoding="utf-8")
             (ns / "Versioned.1.1.dsdl").write_text("uint16 a\n@extent 64\n", encoding="utf-8")
             types = load_types([Path(td)])
-            self.assertEqual(["Versioned_1_0", "Versioned_1_1"], sorted(t.type_name for t in types))
+            self.assertEqual(["Versioned", "Versioned_1_1"], sorted(t.type_name for t in types))
+            types_v = load_types([Path(td)], version_naming="versioned")
+            self.assertEqual(["Versioned_1_0", "Versioned_1_1"], sorted(t.type_name for t in types_v))
 
         with tempfile.TemporaryDirectory() as td:
             ns = Path(td) / "wide"
