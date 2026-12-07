@@ -13,7 +13,9 @@ package io.github.cyphalj.transport.can;
  * the same counter state before modulo-32 wraparound.</p>
  */
 public final class TransferIdCounter {
+    /** Cyphal/CAN cyclic Transfer-ID modulus ({@value}). */
     public static final int MODULO = 32;
+    /** Maximum valid Cyphal/CAN Transfer-ID value ({@value}). */
     public static final int MAX_VALUE = MODULO - 1;
 
     private int nextValue;
@@ -21,24 +23,45 @@ public final class TransferIdCounter {
     /** Creates a session counter initialized to zero, as required by Cyphal. */
     public TransferIdCounter() { this.nextValue = 0; }
 
-    /** Returns the current transfer-ID and then increments the counter modulo 32. */
+    /**
+     * Returns the current transfer-ID and increments the counter modulo 32.
+     *
+     * @return allocated Transfer-ID in {@code [0, 31]}
+     */
     public synchronized int next() {
         int result = nextValue;
         nextValue = (nextValue + 1) % MODULO;
         return result;
     }
 
-    /** Returns the next value without advancing the counter. */
+    /**
+     * Returns the next Transfer-ID value without advancing the counter.
+     *
+     * @return next Transfer-ID in {@code [0, 31]}
+     */
     public synchronized int peek() { return nextValue; }
 
-    /** Returns the forward cyclic distance from b to a, modulo 32. */
+    /**
+     * Returns the forward cyclic distance from {@code b} to {@code a}, modulo 32.
+     *
+     * @param a later Transfer-ID in {@code [0, 31]}
+     * @param b earlier baseline Transfer-ID in {@code [0, 31]}
+     * @return forward cyclic distance in {@code [0, 31]}
+     * @throws IllegalArgumentException if either argument is outside {@code [0, 31]}
+     */
     public static int difference(int a, int b) {
         validate(a);
         validate(b);
         return (a - b + MODULO) % MODULO;
     }
 
-    /** Validates and returns a Cyphal/CAN transfer-ID in the range 0..31. */
+    /**
+     * Validates and returns a Cyphal/CAN transfer-ID in {@code [0, 31]}.
+     *
+     * @param transferId candidate Transfer-ID
+     * @return validated Transfer-ID
+     * @throws IllegalArgumentException if outside {@code [0, 31]}
+     */
     public static int validate(int transferId) {
         if (transferId < 0 || transferId > MAX_VALUE) {
             throw new IllegalArgumentException("transfer-ID must be in [0, 31]");

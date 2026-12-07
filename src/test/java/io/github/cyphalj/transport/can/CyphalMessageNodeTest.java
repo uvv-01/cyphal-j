@@ -602,7 +602,17 @@ class CyphalMessageNodeTest {
     void messageTxSessionsAreBoundedPrunedOnIdleTimeoutPreservedWithinTimeoutAndClearedOnClose() {
         AtomicLong now = new AtomicLong(0);
         TestDriver driver = new TestDriver(-1);
-        CyphalMessageNodeLimits custom = new CyphalMessageNodeLimits(100, 100, 8, 8, 16, 100, 8, 8, 3);
+        CyphalMessageNodeLimits custom = CyphalMessageNodeLimits.builder()
+                .transferIdTimeoutNanos(100)
+                .incompleteTransferTimeoutNanos(100)
+                .maximumReceiveSessions(8)
+                .maximumInFlightTransfers(8)
+                .maximumFramesPerTransfer(16)
+                .maximumTransferPayloadBytes(100)
+                .maximumServiceSessions(8)
+                .maximumPendingServiceRequests(8)
+                .maximumMessageTxSessions(3)
+                .build();
         CyphalMessageNode node = new CyphalMessageNode(driver, 42, CanFrame.Format.CLASSIC, now::get, custom);
 
         assertEquals(0, node.publishMessage(100, 3, new byte[] {1}).getTransferId());
@@ -697,8 +707,14 @@ class CyphalMessageNodeTest {
 
     private static CyphalMessageNodeLimits limits(long transferTimeout, long incompleteTimeout,
                                                    int sessions, int inFlight, int frames, int bytes) {
-        return new CyphalMessageNodeLimits(transferTimeout, incompleteTimeout,
-                sessions, inFlight, frames, bytes);
+        return CyphalMessageNodeLimits.builder()
+                .transferIdTimeoutNanos(transferTimeout)
+                .incompleteTransferTimeoutNanos(incompleteTimeout)
+                .maximumReceiveSessions(sessions)
+                .maximumInFlightTransfers(inFlight)
+                .maximumFramesPerTransfer(frames)
+                .maximumTransferPayloadBytes(bytes)
+                .build();
     }
 
     private static List<CanFrame> encode(int subject, int source, int priority,

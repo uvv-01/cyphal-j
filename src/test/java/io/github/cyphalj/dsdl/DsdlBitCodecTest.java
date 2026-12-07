@@ -1,5 +1,6 @@
 package io.github.cyphalj.dsdl;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -70,5 +71,37 @@ class DsdlBitCodecTest {
         assertThrows(IllegalArgumentException.class, () -> DsdlBitCodec.read(buf, -1, 8, false));
         assertThrows(IllegalArgumentException.class, () -> DsdlBitCodec.read(buf, 0, 0, false));
         assertThrows(IllegalArgumentException.class, () -> DsdlBitCodec.read(buf, 0, 65, false));
+        assertThrows(IllegalArgumentException.class, () -> DsdlBitCodec.write(buf, 0, -1, 1));
+    }
+
+    @Test
+    void writeValidatesDestinationCapacityAtomicallyAndSupportsExactFits() {
+        byte[] empty = new byte[0];
+        assertThrows(IllegalArgumentException.class, () -> DsdlBitCodec.write(empty, 0, 1, 1L));
+
+        byte[] oneByte = new byte[] {(byte) 0xA5};
+        assertThrows(IllegalArgumentException.class, () -> DsdlBitCodec.write(oneByte, 7, 2, 0x3L));
+        assertArrayEquals(new byte[] {(byte) 0xA5}, oneByte, "failed write must not partially mutate destination");
+
+        byte[] twoBytes = new byte[] {0x11, 0x22};
+        assertThrows(IllegalArgumentException.class, () -> DsdlBitCodec.write(twoBytes, 5, 16, 0xFFFFL));
+        assertArrayEquals(new byte[] {0x11, 0x22}, twoBytes);
+
+        // Overflow guard on bitOffset + width
+        assertThrows(IllegalArgumentException.class, () -> DsdlBitCodec.write(twoBytes, Integer.MAX_VALUE, 64, 1L));
+        assertArrayEquals(new byte[] {0x11, 0x22}, twoBytes);
+
+        // Exact-fit boundaries
+        byte[] exact1 = new byte[1];
+        DsdlBitCodec.write(exact1, 7, 1, 1L);
+        assertEquals(1L, DsdlBitCodec.read(exact1, 7, 1, false));
+
+        byte[] exact2 = new byte[2];
+        DsdlBitCodec.write(exact2, 5, 11, 0x5A5L);
+        assertEquals(0x5A5L, DsdlBitCodec.read(exact2, 5, 11, false));
+
+        byte[] exact8 = new byte[8];
+        DsdlBitCodec.write(exact8, 0, 64, 0x0123456789ABCDEFL);
+        assertEquals(0x0123456789ABCDEFL, DsdlBitCodec.read(exact8, 0, 64, false));
     }
 }

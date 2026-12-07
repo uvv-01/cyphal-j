@@ -74,10 +74,12 @@ public final class InMemoryCanDriver implements CanDriver {
     @Override
     public CanDriverCapabilities getCapabilities() { return capabilities; }
 
+    /** @return number of inbound frames dropped because the receive queue was full */
     public long getDroppedFrameCount() {
         synchronized (bus) { return droppedFrameCount; }
     }
 
+    /** @return number of inbound frames rejected because they violated declared driver capabilities */
     public long getRejectedFrameCount() {
         synchronized (bus) { return rejectedFrameCount; }
     }

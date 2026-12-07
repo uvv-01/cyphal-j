@@ -249,8 +249,17 @@ class CyphalNormativeAndStressTest {
         clientDriver.open();
         serverDriver.open();
 
-        CyphalMessageNodeLimits limits = new CyphalMessageNodeLimits(
-                100_000L, 100_000L, 16, 16, 64, 4096, 16, 4);
+        CyphalMessageNodeLimits limits = CyphalMessageNodeLimits.builder()
+                .transferIdTimeoutNanos(100_000L)
+                .incompleteTransferTimeoutNanos(100_000L)
+                .maximumReceiveSessions(16)
+                .maximumInFlightTransfers(16)
+                .maximumFramesPerTransfer(64)
+                .maximumTransferPayloadBytes(4096)
+                .maximumServiceSessions(16)
+                .maximumPendingServiceRequests(4)
+                .maximumMessageTxSessions(16)
+                .build();
         try (CyphalMessageNode client = new CyphalMessageNode(clientDriver, 40, CanFrame.Format.CLASSIC, clock::get, limits);
              CyphalMessageNode server = new CyphalMessageNode(serverDriver, 41, CanFrame.Format.CLASSIC, clock::get, limits)) {
             server.registerService(90, new ServiceHandler() {
@@ -299,8 +308,14 @@ class CyphalNormativeAndStressTest {
         txDriver.open();
         rxDriver.open();
 
-        CyphalMessageNodeLimits rxLimits = new CyphalMessageNodeLimits(
-                2_000_000_000L, 2_000_000_000L, 16, 16, 3, 12);
+        CyphalMessageNodeLimits rxLimits = CyphalMessageNodeLimits.builder()
+                .transferIdTimeoutNanos(2_000_000_000L)
+                .incompleteTransferTimeoutNanos(2_000_000_000L)
+                .maximumReceiveSessions(16)
+                .maximumInFlightTransfers(16)
+                .maximumFramesPerTransfer(3)
+                .maximumTransferPayloadBytes(12)
+                .build();
         try (CyphalMessageNode tx = new CyphalMessageNode(txDriver, 50, CanFrame.Format.CLASSIC,
                      clock::get, CyphalMessageNodeLimits.defaults());
              CyphalMessageNode rx = new CyphalMessageNode(rxDriver, 51, CanFrame.Format.CLASSIC,
@@ -376,8 +391,17 @@ class CyphalNormativeAndStressTest {
         clientDriver.open();
         serverDriver.open();
 
-        CyphalMessageNodeLimits limits = new CyphalMessageNodeLimits(
-                2_000_000_000L, 2_000_000_000L, 64, 128, 64, 4096, 64, 64);
+        CyphalMessageNodeLimits limits = CyphalMessageNodeLimits.builder()
+                .transferIdTimeoutNanos(2_000_000_000L)
+                .incompleteTransferTimeoutNanos(2_000_000_000L)
+                .maximumReceiveSessions(64)
+                .maximumInFlightTransfers(128)
+                .maximumFramesPerTransfer(64)
+                .maximumTransferPayloadBytes(4096)
+                .maximumServiceSessions(64)
+                .maximumPendingServiceRequests(64)
+                .maximumMessageTxSessions(64)
+                .build();
         try (CyphalMessageNode client = new CyphalMessageNode(clientDriver, 70, CanFrame.Format.CLASSIC,
                      System::nanoTime, limits);
              CyphalMessageNode server = new CyphalMessageNode(serverDriver, 71, CanFrame.Format.CLASSIC,

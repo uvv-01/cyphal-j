@@ -25,6 +25,7 @@ public final class CyphalMessageNode implements AutoCloseable {
     private static final int TAIL_TRANSFER_ID = 0x1F;
 
     private final CanDriver driver;
+    /** Sentinel returned by {@link #getLocalNodeId()} and {@link CyphalMessage#getSourceNodeId()} for anonymous endpoints. */
     public static final int ANONYMOUS_NODE_ID = -1;
 
     private final int localNodeId;
@@ -74,10 +75,28 @@ public final class CyphalMessageNode implements AutoCloseable {
     private long serviceDuplicates, serviceUnmatchedResponses, serviceTimedOut, serviceHandlerExceptions;
     private long serviceSendFailures, serviceMalformedFrames;
 
+    /**
+     * Creates a node-ID-assigned Cyphal/CAN endpoint using {@link System#nanoTime()} and {@link CyphalMessageNodeLimits#defaults()}.
+     *
+     * @param driver caller-owned CAN driver (non-null; must be opened separately)
+     * @param localNodeId local node-ID in {@code [0, 127]}
+     * @param format transmit CAN frame format ({@link CanFrame.Format#CLASSIC} or {@link CanFrame.Format#FD})
+     * @throws IllegalArgumentException if any argument is null or {@code localNodeId} is outside {@code [0, 127]}
+     */
     public CyphalMessageNode(CanDriver driver, int localNodeId, CanFrame.Format format) {
         this(driver, localNodeId, format, System::nanoTime, CyphalMessageNodeLimits.defaults());
     }
 
+    /**
+     * Creates a node-ID-assigned Cyphal/CAN endpoint with a custom clock and resource limits.
+     *
+     * @param driver caller-owned CAN driver (non-null)
+     * @param localNodeId local node-ID in {@code [0, 127]}
+     * @param format transmit CAN frame format (non-null)
+     * @param clock monotonic nanosecond time source used for timeouts and reception timestamps (non-null)
+     * @param limits resource and timeout limits (non-null; see {@link CyphalMessageNodeLimits#builder()})
+     * @throws IllegalArgumentException if any argument is null or {@code localNodeId} is outside {@code [0, 127]}
+     */
     public CyphalMessageNode(CanDriver driver, int localNodeId, CanFrame.Format format,
                              LongSupplier clock, CyphalMessageNodeLimits limits) {
         this(driver, localNodeId, format, clock, limits, false);
@@ -107,6 +126,10 @@ public final class CyphalMessageNode implements AutoCloseable {
      * Creates an anonymous Cyphal/CAN message endpoint with no assigned node-ID.
      * Anonymous endpoints can subscribe to messages and transmit single-frame anonymous messages,
      * but cannot publish node-addressed messages, call services, or handle service requests.
+     *
+     * @param driver caller-owned CAN driver (non-null)
+     * @param format transmit CAN frame format (non-null)
+     * @return new anonymous message endpoint
      */
     public static CyphalMessageNode anonymous(CanDriver driver, CanFrame.Format format) {
         return anonymous(driver, format, System::nanoTime, CyphalMessageNodeLimits.defaults());
@@ -114,29 +137,38 @@ public final class CyphalMessageNode implements AutoCloseable {
 
     /**
      * Creates an anonymous Cyphal/CAN message endpoint with custom clock and resource limits.
+     *
+     * @param driver caller-owned CAN driver (non-null)
+     * @param format transmit CAN frame format (non-null)
+     * @param clock monotonic nanosecond time source (non-null)
+     * @param limits resource and timeout limits (non-null)
+     * @return new anonymous message endpoint
      */
     public static CyphalMessageNode anonymous(CanDriver driver, CanFrame.Format format,
                                               LongSupplier clock, CyphalMessageNodeLimits limits) {
         return new CyphalMessageNode(driver, ANONYMOUS_NODE_ID, format, clock, limits, true);
     }
 
+    /** @return {@code true} if this endpoint was created via {@link #anonymous} */
     public boolean isAnonymous() {
         return localNodeId == ANONYMOUS_NODE_ID;
     }
 
+    /** @return configured local node-ID in {@code [0, 127]}, or {@link #ANONYMOUS_NODE_ID} ({@code -1}) if anonymous */
     public int getLocalNodeId() {
         return localNodeId;
     }
 
     /**
-     * Publishes an already serialized payload. Transfer-ID state is owned by
-     * this node per subject-ID and starts at zero. An ID is consumed for every
-     * attempt, including a local driver failure, so partially submitted
-     * transfers are never retried under a reused ID.
-     */
-    /**
      * Publishes a single-frame anonymous Cyphal/CAN message (Cyphal/CAN v1.0 &sect;4.2.1.1)
-     * with an automatically mixed 7-bit pseudo-node-ID in [0, 127].
+     * with Transfer-ID fixed at {@code 0} and an automatically mixed 7-bit pseudo-node-ID in {@code [0, 127]}.
+     *
+     * @param subjectId Cyphal subject-ID in {@code [0, 8191]}
+     * @param priority Cyphal transfer priority in {@code [0, 7]}
+     * @param payload serialized message payload ({@code <= 7} bytes Classic CAN, {@code <= 63} bytes CAN FD)
+     * @return local driver submission result (Transfer-ID {@code 0})
+     * @throws IllegalStateException if the node is closed
+     * @throws IllegalArgumentException if arguments are invalid, exceed single-frame length, or exceed limits
      */
     public MessagePublishResult publishAnonymousMessage(int subjectId, int priority, byte[] payload) {
         if (payload == null) throw new IllegalArgumentException("payload must not be null");
@@ -145,8 +177,16 @@ public final class CyphalMessageNode implements AutoCloseable {
     }
 
     /**
-     * Publishes a single-frame anonymous Cyphal/CAN message using an explicit 7-bit pseudo-node-ID.
-     * Multi-frame anonymous transfers are forbidden by Cyphal/CAN v1.0 and rejected.
+     * Publishes a single-frame anonymous Cyphal/CAN message (Transfer-ID {@code 0}) using an explicit
+     * 7-bit pseudo-node-ID. Multi-frame anonymous transfers are forbidden by Cyphal/CAN v1.0 and rejected.
+     *
+     * @param subjectId Cyphal subject-ID in {@code [0, 8191]}
+     * @param priority Cyphal transfer priority in {@code [0, 7]}
+     * @param pseudoNodeId 7-bit pseudo-node-ID in {@code [0, 127]}
+     * @param payload serialized message payload ({@code <= 7} bytes Classic CAN, {@code <= 63} bytes CAN FD)
+     * @return local driver submission result (Transfer-ID {@code 0})
+     * @throws IllegalStateException if the node is closed
+     * @throws IllegalArgumentException if arguments are invalid, exceed single-frame length, or exceed limits
      */
     public MessagePublishResult publishAnonymousMessage(int subjectId, int priority, int pseudoNodeId, byte[] payload) {
         synchronized (receiveLock) {
@@ -177,6 +217,19 @@ public final class CyphalMessageNode implements AutoCloseable {
         }
     }
 
+    /**
+     * Publishes an already serialized node-addressed message payload on a non-anonymous endpoint.
+     * Transfer-ID state is owned by this node per subject-ID, starts at zero, and advances modulo 32.
+     * An ID is consumed for every valid submission attempt, including partial driver failures,
+     * so partially transmitted transfers are never retried under a reused Transfer-ID.
+     *
+     * @param subjectId Cyphal subject-ID in {@code [0, 8191]}
+     * @param priority Cyphal transfer priority in {@code [0, 7]}
+     * @param payload already-serialized payload bytes (non-null)
+     * @return local driver submission result with allocated Transfer-ID and accepted frame count
+     * @throws IllegalStateException if the node is anonymous, closed, or active TX session capacity is exhausted
+     * @throws IllegalArgumentException if arguments are null/out of range or exceed configured payload/frame bounds
+     */
     public MessagePublishResult publishMessage(int subjectId, int priority, byte[] payload) {
         if (localNodeId < 0) {
             throw new IllegalStateException("anonymous node must use publishAnonymousMessage");
@@ -246,9 +299,22 @@ public final class CyphalMessageNode implements AutoCloseable {
     }
 
     /**
-     * Submits one request and returns a handle for its eventual response. Requests are serialized
-     * per (server, service) session; response matching is by server, service, and echoed Transfer-ID.
-     * The driver remains caller-owned. Timeout expiry is processed by poll(), including empty polls.
+     * Submits one unicast service request and returns a {@link ServiceCall} handle for its eventual response.
+     * Requests allocate modulo-32 Transfer-IDs per {@code (serverNodeId, serviceId)} session; response
+     * matching uses server, service, and echoed Transfer-ID.
+     *
+     * <p><strong>Polling requirement:</strong> This node creates no background thread. The returned
+     * {@link ServiceCall#getResponse()} future only completes or expires with {@link TimeoutException}
+     * when {@link #poll()} or {@link #pollAvailable()} runs after submission/timeout.</p>
+     *
+     * @param serverNodeId target server node-ID in {@code [0, 127]}, different from {@link #getLocalNodeId()}
+     * @param serviceId Cyphal service-ID in {@code [0, 511]}
+     * @param priority Cyphal transfer priority in {@code [0, 7]}
+     * @param requestPayload serialized request bytes (non-null)
+     * @param timeoutNanos non-negative response timeout in nanoseconds measured from full driver acceptance
+     * @return call handle reporting local submission status and response future
+     * @throws IllegalStateException if the node is anonymous or closed
+     * @throws IllegalArgumentException if any argument is null, negative, or exceeds protocol/configured bounds
      */
     public ServiceCall callService(int serverNodeId, int serviceId, int priority,
                                    byte[] requestPayload, long timeoutNanos) {
@@ -386,7 +452,15 @@ public final class CyphalMessageNode implements AutoCloseable {
                 Arrays.copyOf(requestPayload, requestPayload.length), tid);
     }
 
-    /** Registers a request handler. The handler runs synchronously on the polling thread. */
+    /**
+     * Registers a service request handler for {@code serviceId}. Handlers run synchronously on the polling thread.
+     *
+     * @param serviceId Cyphal service-ID in {@code [0, 511]}
+     * @param handler callback invoked on incoming requests (non-null)
+     * @return idempotent {@link AutoCloseable} registration handle
+     * @throws IllegalStateException if the node is anonymous, closed, or {@code serviceId} is already registered
+     * @throws IllegalArgumentException if {@code serviceId} is outside {@code [0, 511]} or {@code handler} is null
+     */
     public ServiceSubscription registerService(int serviceId, ServiceHandler handler) {
         if (localNodeId < 0) {
             throw new IllegalStateException("anonymous node cannot register service handlers");
@@ -428,7 +502,15 @@ public final class CyphalMessageNode implements AutoCloseable {
         };
     }
 
-    /** Registers a subject listener. Closing the handle prevents future dispatches. */
+    /**
+     * Registers a subject listener. Callbacks execute on the thread calling {@link #poll()} or {@link #pollAvailable()}.
+     *
+     * @param subjectId Cyphal subject-ID in {@code [0, 8191]}
+     * @param listener message consumer (non-null)
+     * @return idempotent {@link AutoCloseable} subscription handle
+     * @throws IllegalStateException if the node is closed
+     * @throws IllegalArgumentException if {@code subjectId} is outside {@code [0, 8191]} or {@code listener} is null
+     */
     public Subscription subscribe(int subjectId, Consumer<CyphalMessage> listener) {
         synchronized (receiveLock) {
             if (closed) throw new IllegalStateException("node is closed");
@@ -450,9 +532,14 @@ public final class CyphalMessageNode implements AutoCloseable {
     }
 
     /**
-     * Polls and processes at most one driver frame, then expires timed-out
-     * receive state even when no frame was available. Returns true only when
-     * a frame was consumed. Any resulting callbacks run on the polling thread.
+     * Polls and processes at most one driver frame, then advances idle/timeout expiration across
+     * message assemblies, service sessions, and pending service calls even when no frame arrived.
+     *
+     * <p>Callbacks and future completions execute synchronously on the calling thread after internal state locks
+     * are released; reentrant calls to {@code poll()} from inside callbacks return {@code false}.</p>
+     *
+     * @return {@code true} only if one frame was consumed from the driver
+     * @throws IllegalStateException if the injected monotonic clock moves backwards
      */
     public boolean poll() {
         synchronized (pollLock) {
@@ -524,13 +611,18 @@ public final class CyphalMessageNode implements AutoCloseable {
             txSessions.clear();
         }
     }
-    /** Polls until the driver has no immediately available frame; returns consumed frame count. */
+    /**
+     * Repeatedly calls {@link #poll()} until the driver has no immediately queued frame.
+     *
+     * @return total number of frames consumed during this drain call
+     */
     public int pollAvailable() {
         int count = 0;
         while (poll()) count++;
         return count;
     }
 
+    /** @return immutable snapshot of cumulative protocol, error, and bounded session counters */
     public CyphalMessageNodeStatistics getStatistics() {
         synchronized (receiveLock) {
             return new CyphalMessageNodeStatistics(receivedFrames, dispatchedTransfers,
