@@ -642,7 +642,11 @@ class CyphalServiceRequestResponseTest {
             acceptedTids.add(req.getTransferId());
             if (mode[0] == 1) return null;
             if (mode[0] == 2) return new byte[61]; // raw payload > 60
-            if (mode[0] == 3) return new byte[60]; // FD DLC padding pushes decoded payload > 60
+            if (mode[0] == 3) {
+                byte[] exact = new byte[60];
+                exact[59] = 0x7E;
+                return exact; // exact logical limit 60 is legal even with FD DLC 64-byte padding
+            }
             return new byte[] {9};
         });
 
@@ -672,11 +676,12 @@ class CyphalServiceRequestResponseTest {
         assertEquals(2, server.getStatistics().getServiceHandlerExceptions());
         assertEquals(sentBefore, driver.sent.size());
 
-        mode[0] = 3; // FD padded oversized response
+        mode[0] = 3; // exact 60-byte logical response succeeds despite 64-byte FD DLC wire frame
         enqueueFdRequest(driver, CLIENT, SERVER, SERVICE, 3, 1, new byte[] {9});
         server.pollAvailable();
-        assertEquals(1, server.getStatistics().getResourceLimitDrops());
-        assertEquals(sentBefore, driver.sent.size());
+        assertEquals(0, server.getStatistics().getResourceLimitDrops());
+        assertEquals(sentBefore + 1, driver.sent.size());
+        sentBefore = driver.sent.size();
 
         // Server send failure does not break subsequent valid request.
         mode[0] = 0;
@@ -1003,6 +1008,37 @@ class CyphalServiceRequestResponseTest {
         }
         sweepClient.close();
         client.close();
+    }
+
+    @Test
+    void canFdServiceRequestAndResponseExactBoundariesAndNonZeroPadding() throws Exception {
+        int[] boundaries = {9, 10, 11, 12, 13, 45, 46, 47, 48, 62, 63, 64, 70};
+        for (int limit : boundaries) {
+            AtomicLong now = new AtomicLong(0);
+            TestDriver cDriver = new TestDriver(-1);
+            TestDriver sDriver = new TestDriver(-1);
+            CyphalMessageNodeLimits lim = new CyphalMessageNodeLimits(100, 100, 8, 8, 16, limit, 8);
+            CyphalMessageNode client = new CyphalMessageNode(cDriver, CLIENT, CanFrame.Format.FD, now::get, lim);
+            CyphalMessageNode server = new CyphalMessageNode(sDriver, SERVER, CanFrame.Format.FD, now::get, lim);
+            server.registerService(SERVICE, req -> req.getPayload());
+
+            byte[] logical = sequence(limit);
+            ServiceCall okCall = client.callService(SERVER, SERVICE, 3, logical, 100);
+            assertEquals(ServiceCall.Status.ACCEPTED, okCall.getStatus(), "request limit=" + limit);
+            for (CanFrame f : cDriver.sent) sDriver.enqueue(f);
+            server.pollAvailable();
+            assertEquals(0, server.getStatistics().getResourceLimitDrops(), "server drop at limit=" + limit);
+            for (CanFrame f : sDriver.sent) cDriver.enqueue(f);
+            client.pollAvailable();
+            assertArrayEquals(logical, okCall.getResponse().get().getPayload());
+
+            // 1 byte over limit rejected on request TX without leaking TID.
+            assertThrows(IllegalArgumentException.class,
+                    () -> client.callService(SERVER, SERVICE, 3, sequence(limit + 1), 100));
+            assertEquals(1, client.callService(SERVER, SERVICE, 3, new byte[] {1}, 100).getTransferId());
+            client.close();
+            server.close();
+        }
     }
 
     private static void assertArrayStartsWith(byte[] expected, byte[] actual) {

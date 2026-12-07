@@ -22,6 +22,42 @@ public final class CanTransferCodec {
     private CanTransferCodec() { }
 
     /**
+     * Returns the exact number of Cyphal/CAN frames required to encode a logical
+     * transfer payload of {@code payloadLength} bytes in {@code format}.
+     */
+    public static int frameCount(CanFrame.Format format, int payloadLength) {
+        if (format == null) throw new IllegalArgumentException("format must not be null");
+        if (payloadLength < 0) throw new IllegalArgumentException("payloadLength must not be negative");
+        int mtu = format == CanFrame.Format.CLASSIC ? 8 : 64;
+        int capacity = mtu - 1;
+        if (payloadLength <= capacity) {
+            return 1;
+        }
+        int padding = findMultiFramePadding(payloadLength, capacity, mtu, format);
+        int streamLength = payloadLength + padding + 2;
+        return (streamLength + capacity - 1) / capacity;
+    }
+
+    /**
+     * Returns the maximum wire decoded payload length (including CAN FD zero padding)
+     * that a valid transfer of up to {@code logicalPayloadBytes} may produce.
+     */
+    public static int maximumEncodedPayloadLength(CanFrame.Format format, int logicalPayloadBytes) {
+        if (format == null) throw new IllegalArgumentException("format must not be null");
+        if (logicalPayloadBytes < 0) {
+            throw new IllegalArgumentException("logicalPayloadBytes must not be negative");
+        }
+        if (format == CanFrame.Format.CLASSIC) {
+            return logicalPayloadBytes;
+        }
+        int capacity = 63;
+        if (logicalPayloadBytes <= capacity) {
+            return nextFdLength(logicalPayloadBytes + 1) - 1;
+        }
+        return logicalPayloadBytes + findMultiFramePadding(logicalPayloadBytes, capacity, 64, format);
+    }
+
+    /**
      * Encodes a serialized payload as one or more Cyphal/CAN frames.
      * Classic CAN uses MTU 8; CAN FD uses MTU 64.
      */

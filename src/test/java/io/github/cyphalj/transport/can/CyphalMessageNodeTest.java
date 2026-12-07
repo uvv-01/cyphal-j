@@ -59,15 +59,85 @@ class CyphalMessageNodeTest {
     }
 
     @Test
-    void publisherCountsCanFdDlcPaddingAgainstTheConfiguredPayloadBound() {
-        TestDriver driver = new TestDriver(-1);
-        CyphalMessageNode node = new CyphalMessageNode(driver, 7, CanFrame.Format.FD,
-                () -> 0L, limits(100, 100, 4, 4, 10, 60));
-        assertThrows(IllegalArgumentException.class,
-                () -> node.publishMessage(SUBJECT_A, 3, new byte[60]));
-        MessagePublishResult result = node.publishMessage(SUBJECT_A, 3, new byte[45]);
-        assertEquals(0, result.getTransferId());
-        assertTrue(result.isFullyAcceptedByDriver());
+    void canFdLogicalPayloadBoundariesAcceptExactLimitRejectAboveAndRejectNonZeroPadding() {
+        int[] boundaries = {9, 10, 11, 12, 13, 45, 46, 47, 48, 62, 63, 64, 70};
+        for (int limit : boundaries) {
+            TestDriver driver = new TestDriver(-1);
+            CyphalMessageNode tx = new CyphalMessageNode(driver, 7, CanFrame.Format.FD,
+                    () -> 0L, limits(100, 100, 4, 4, 16, limit));
+            CyphalMessageNode rx = new CyphalMessageNode(driver, 8, CanFrame.Format.FD,
+                    () -> 0L, limits(100, 100, 4, 4, 16, limit));
+            List<CyphalMessage> received = new ArrayList<CyphalMessage>();
+            rx.subscribe(SUBJECT_A, received::add);
+
+            byte[] logical = new byte[limit];
+            for (int i = 0; i < limit; i++) logical[i] = (byte) (i + 1);
+            MessagePublishResult ok = tx.publishMessage(SUBJECT_A, 3, logical);
+            assertTrue(ok.isFullyAcceptedByDriver(), "limit=" + limit);
+            for (CanFrame f : driver.sent) driver.enqueue(f);
+            rx.pollAvailable();
+            assertEquals(1, received.size(), "RX failed for exact FD limit=" + limit);
+            assertArrayEquals(logical, received.get(0).getPayload());
+
+            // 1 byte above logical limit is rejected on TX without consuming TID.
+            byte[] over = new byte[limit + 1];
+            over[limit] = 0x5A;
+            assertThrows(IllegalArgumentException.class, () -> tx.publishMessage(SUBJECT_A, 3, over));
+            assertEquals(1, tx.publishMessage(SUBJECT_A, 3, new byte[limit]).getTransferId());
+
+            // Receiver configured one byte tighter (limit - 1) drops non-zero byte at index limit - 1.
+            TestDriver tightDriver = new TestDriver(-1);
+            CyphalMessageNode tightRx = new CyphalMessageNode(tightDriver, 9, CanFrame.Format.FD,
+                    () -> 0L, limits(100, 100, 4, 4, 16, limit - 1));
+            tightRx.subscribe(SUBJECT_A, m -> { });
+            for (CanFrame f : CanTransferCodec.encode(
+                    CyphalCanId.message(3, SUBJECT_A, 7).toCanIdentifier(), CanFrame.Format.FD, logical, 0)) {
+                tightDriver.enqueue(f);
+            }
+            tightRx.pollAvailable();
+            assertEquals(1, tightRx.getStatistics().getResourceLimitDrops(), "tight RX limit=" + (limit - 1));
+        }
+
+        // Classic CAN never adds padding, so limit=10 accepts 10 and rejects 11.
+        TestDriver classicDriver = new TestDriver(-1);
+        CyphalMessageNode classicTx = new CyphalMessageNode(classicDriver, 7, CanFrame.Format.CLASSIC,
+                () -> 0L, limits(100, 100, 4, 4, 16, 10));
+        CyphalMessageNode classicRx = new CyphalMessageNode(classicDriver, 8, CanFrame.Format.CLASSIC,
+                () -> 0L, limits(100, 100, 4, 4, 16, 10));
+        List<CyphalMessage> classicRxList = new ArrayList<CyphalMessage>();
+        classicRx.subscribe(SUBJECT_A, classicRxList::add);
+        assertTrue(classicTx.publishMessage(SUBJECT_A, 3, new byte[10]).isFullyAcceptedByDriver());
+        for (CanFrame f : classicDriver.sent) classicDriver.enqueue(f);
+        classicRx.pollAvailable();
+        assertEquals(1, classicRxList.size());
+        assertThrows(IllegalArgumentException.class, () -> classicTx.publishMessage(SUBJECT_A, 3, new byte[11]));
+
+        // Explicit invalid non-zero padding check (single-frame FD 9-byte limit receiving non-zero byte at index 9,
+        // and multi-frame FD 70-byte limit receiving non-zero byte at index 70) must be dropped on RX.
+        TestDriver padDriver = new TestDriver(-1);
+        CyphalMessageNode padRxSf = new CyphalMessageNode(padDriver, 10, CanFrame.Format.FD,
+                () -> 0L, limits(100, 100, 4, 4, 16, 9));
+        padRxSf.subscribe(SUBJECT_A, m -> { });
+        byte[] sfNonZeroPad = new byte[10];
+        sfNonZeroPad[9] = 0x01;
+        for (CanFrame f : CanTransferCodec.encode(
+                CyphalCanId.message(3, SUBJECT_A, 7).toCanIdentifier(), CanFrame.Format.FD, sfNonZeroPad, 0)) {
+            padDriver.enqueue(f);
+        }
+        padRxSf.pollAvailable();
+        assertEquals(1, padRxSf.getStatistics().getResourceLimitDrops());
+
+        CyphalMessageNode padRxMf = new CyphalMessageNode(padDriver, 10, CanFrame.Format.FD,
+                () -> 0L, limits(100, 100, 4, 4, 16, 70));
+        padRxMf.subscribe(SUBJECT_A, m -> { });
+        byte[] mfNonZeroPad = new byte[71];
+        mfNonZeroPad[70] = 0x01;
+        for (CanFrame f : CanTransferCodec.encode(
+                CyphalCanId.message(3, SUBJECT_A, 7).toCanIdentifier(), CanFrame.Format.FD, mfNonZeroPad, 1)) {
+            padDriver.enqueue(f);
+        }
+        padRxMf.pollAvailable();
+        assertEquals(1, padRxMf.getStatistics().getResourceLimitDrops());
     }
 
     @Test

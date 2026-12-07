@@ -126,15 +126,12 @@ public final class CyphalMessageNode implements AutoCloseable {
         boolean used = false;
         try {
             synchronized (tx) {
+                if (CanTransferCodec.frameCount(format, payload.length) > limits.getMaximumFramesPerTransfer()) {
+                    throw new IllegalArgumentException("encoded transfer exceeds configured maximumFramesPerTransfer");
+                }
                 int transferId = tx.counter.peek();
                 List<CanFrame> frames = CanTransferCodec.encode(canId.toCanIdentifier(), format,
                         Arrays.copyOf(payload, payload.length), transferId);
-                if (frames.size() > limits.getMaximumFramesPerTransfer()) {
-                    throw new IllegalArgumentException("encoded transfer exceeds configured maximumFramesPerTransfer");
-                }
-                if (CanTransferCodec.decode(frames).getPayload().length > limits.getMaximumTransferPayloadBytes()) {
-                    throw new IllegalArgumentException("encoded payload including transport padding exceeds configured maximumTransferPayloadBytes");
-                }
                 tx.counter.next();
                 used = true;
                 synchronized (transmitLock) {
@@ -295,15 +292,11 @@ public final class CyphalMessageNode implements AutoCloseable {
     }
 
     private List<CanFrame> encodeValidatedRequestFrames(CyphalCanId canId, byte[] requestPayload, int tid) {
-        List<CanFrame> frames = CanTransferCodec.encode(canId.toCanIdentifier(), format,
-                Arrays.copyOf(requestPayload, requestPayload.length), tid);
-        if (frames.size() > limits.getMaximumFramesPerTransfer()) {
+        if (CanTransferCodec.frameCount(format, requestPayload.length) > limits.getMaximumFramesPerTransfer()) {
             throw new IllegalArgumentException("encoded request exceeds configured frame limit");
         }
-        if (CanTransferCodec.decode(frames).getPayload().length > limits.getMaximumTransferPayloadBytes()) {
-            throw new IllegalArgumentException("encoded request including transport padding exceeds configured payload limit");
-        }
-        return frames;
+        return CanTransferCodec.encode(canId.toCanIdentifier(), format,
+                Arrays.copyOf(requestPayload, requestPayload.length), tid);
     }
 
     /** Registers a request handler. The handler runs synchronously on the polling thread. */
@@ -498,7 +491,7 @@ public final class CyphalMessageNode implements AutoCloseable {
                 }
                 try {
                     CanTransferCodec.Transfer transfer = CanTransferCodec.decode(Collections.singletonList(frame));
-                    if (transfer.getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+                    if (validateRxPayload(frame.getFormat(), transfer.getPayload()) == null) {
                         resourceLimitDrops++;
                         return null;
                     }
@@ -613,8 +606,8 @@ public final class CyphalMessageNode implements AutoCloseable {
                 touch(key, session);
                 return null;
             }
-            byte[] payload = transfer.getPayload();
-            if (payload.length > limits.getMaximumTransferPayloadBytes()) {
+            byte[] payload = validateRxPayload(frame.getFormat(), transfer.getPayload());
+            if (payload == null) {
                 resourceLimitDrops++;
                 touch(key, session);
                 return null;
@@ -649,7 +642,7 @@ public final class CyphalMessageNode implements AutoCloseable {
                     if (!toggle) { malformedFrames++; serviceMalformedFrames++; return; }
                     try {
                         CanTransferCodec.Transfer transfer = CanTransferCodec.decode(Collections.singletonList(frame));
-                        if (transfer.getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+                        if (validateRxPayload(frame.getFormat(), transfer.getPayload()) == null) {
                             resourceLimitDrops++;
                             return;
                         }
@@ -677,7 +670,7 @@ public final class CyphalMessageNode implements AutoCloseable {
                     if (!toggle) { malformedFrames++; serviceMalformedFrames++; return; }
                     try {
                         CanTransferCodec.Transfer transfer = CanTransferCodec.decode(Collections.singletonList(frame));
-                        if (transfer.getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+                        if (validateRxPayload(frame.getFormat(), transfer.getPayload()) == null) {
                             resourceLimitDrops++;
                             return;
                         }
@@ -706,7 +699,8 @@ public final class CyphalMessageNode implements AutoCloseable {
                 if (!toggle) { malformedFrames++; serviceMalformedFrames++; return; }
                 try {
                     CanTransferCodec.Transfer transfer = CanTransferCodec.decode(Collections.singletonList(frame));
-                    if (transfer.getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+                    byte[] payload = validateRxPayload(frame.getFormat(), transfer.getPayload());
+                    if (payload == null) {
                         resourceLimitDrops++;
                         return;
                     }
@@ -714,7 +708,7 @@ public final class CyphalMessageNode implements AutoCloseable {
                         touchServiceSession(key, session);
                         if (session.assemblies.remove(id.getPriority()) != null) inFlightTransfers--;
                     }
-                    processServiceTransfer(key, id, session, tid, transfer.getPayload(), now, observationOrder);
+                    processServiceTransfer(key, id, session, tid, payload, now, observationOrder);
                 } catch (IllegalArgumentException ex) {
                     malformedFrames++; serviceMalformedFrames++;
                 } finally {
@@ -781,10 +775,11 @@ public final class CyphalMessageNode implements AutoCloseable {
             session.assemblies.remove(id.getPriority()); inFlightTransfers--;
             try {
                 CanTransferCodec.Transfer transfer = CanTransferCodec.decode(assembly.frames);
-                if (transfer.getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+                byte[] payload = validateRxPayload(frame.getFormat(), transfer.getPayload());
+                if (payload == null) {
                     resourceLimitDrops++; return;
                 }
-                processServiceTransfer(key, id, session, tid, transfer.getPayload(),
+                processServiceTransfer(key, id, session, tid, payload,
                         assembly.firstNanos, assembly.firstOrder);
             } catch (IllegalArgumentException ex) {
                 malformedFrames++; serviceMalformedFrames++;
@@ -950,12 +945,11 @@ public final class CyphalMessageNode implements AutoCloseable {
                 transfer.clientNodeId, localNodeId, CyphalCanId.ServiceRole.RESPONSE);
         List<CanFrame> frames;
         try {
-            frames = CanTransferCodec.encode(canId.toCanIdentifier(), format, response, transfer.transferId);
-            if (frames.size() > limits.getMaximumFramesPerTransfer()
-                    || CanTransferCodec.decode(frames).getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+            if (CanTransferCodec.frameCount(format, response.length) > limits.getMaximumFramesPerTransfer()) {
                 synchronized (receiveLock) { resourceLimitDrops++; }
                 return;
             }
+            frames = CanTransferCodec.encode(canId.toCanIdentifier(), format, response, transfer.transferId);
         } catch (IllegalArgumentException ex) { synchronized (receiveLock) { serviceHandlerExceptions++; } return; }
         try {
             synchronized (transmitLock) {
@@ -1058,8 +1052,8 @@ public final class CyphalMessageNode implements AutoCloseable {
             malformedFrames++;
             return null;
         }
-        byte[] payload = transfer.getPayload();
-        if (payload.length > limits.getMaximumTransferPayloadBytes()) {
+        byte[] payload = validateRxPayload(frame.getFormat(), transfer.getPayload());
+        if (payload == null) {
             resourceLimitDrops++;
             return null;
         }
@@ -1366,6 +1360,23 @@ public final class CyphalMessageNode implements AutoCloseable {
                 sessions.remove();
             }
         }
+    }
+
+    private byte[] validateRxPayload(CanFrame.Format frameFormat, byte[] decodedPayload) {
+        int maxLogical = limits.getMaximumTransferPayloadBytes();
+        if (decodedPayload.length <= maxLogical) {
+            return decodedPayload;
+        }
+        int maxWire = CanTransferCodec.maximumEncodedPayloadLength(frameFormat, maxLogical);
+        if (decodedPayload.length > maxWire) {
+            return null;
+        }
+        for (int i = maxLogical; i < decodedPayload.length; i++) {
+            if (decodedPayload[i] != 0) {
+                return null;
+            }
+        }
+        return Arrays.copyOf(decodedPayload, maxLogical);
     }
 
     private static boolean elapsedMoreThan(long now, long then, long timeout) {
