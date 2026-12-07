@@ -31,7 +31,7 @@ public final class CyphalMessageNode implements AutoCloseable {
     private final Object receiveLock = new Object();
     private final Object pollLock = new Object();
     private final Object transmitLock = new Object();
-    private final Map<Integer, TxSession> txSessions = new LinkedHashMap<Integer, TxSession>();
+    private final LinkedHashMap<Integer, TxSession> txSessions = new LinkedHashMap<Integer, TxSession>();
     // Insertion order is also the deterministic least-recently-used eviction order.
     private final LinkedHashMap<SessionKey, RxSession> rxSessions =
             new LinkedHashMap<SessionKey, RxSession>();
@@ -39,7 +39,8 @@ public final class CyphalMessageNode implements AutoCloseable {
             new LinkedHashMap<Integer, List<Consumer<CyphalMessage>>>();
     // Services are handled by this same polling endpoint; a second object must never poll this driver.
     private final Map<Integer, ServiceHandler> serviceHandlers = new LinkedHashMap<Integer, ServiceHandler>();
-    private final Map<ServiceTxKey, ServiceTxSession> serviceTxSessions = new LinkedHashMap<ServiceTxKey, ServiceTxSession>();
+    private final LinkedHashMap<ServiceTxKey, ServiceTxSession> serviceTxSessions =
+            new LinkedHashMap<ServiceTxKey, ServiceTxSession>();
     private final Map<ServicePendingKey, PendingCall> pendingCalls = new LinkedHashMap<ServicePendingKey, PendingCall>();
     private final LinkedHashMap<ServiceRxKey, ServiceRxSession> serviceRxSessions = new LinkedHashMap<ServiceRxKey, ServiceRxSession>();
     private final List<Runnable> serviceTasks = new ArrayList<Runnable>();
@@ -107,32 +108,58 @@ public final class CyphalMessageNode implements AutoCloseable {
         TxSession tx;
         synchronized (txSessions) {
             tx = txSessions.get(subjectId);
-            if (tx == null) {
+            if (tx != null) {
+                txSessions.remove(subjectId);
+                txSessions.put(subjectId, tx);
+            } else {
+                if (txSessions.size() >= limits.getMaximumMessageTxSessions()) {
+                    pruneIdleTxSessionsLocked(clock.getAsLong());
+                }
+                if (txSessions.size() >= limits.getMaximumMessageTxSessions()) {
+                    throw new IllegalStateException("message transmit session capacity exhausted");
+                }
                 tx = new TxSession();
                 txSessions.put(subjectId, tx);
             }
+            tx.activeUses++;
         }
-        synchronized (tx) {
-            int transferId = tx.counter.peek();
-            List<CanFrame> frames = CanTransferCodec.encode(canId.toCanIdentifier(), format,
-                    Arrays.copyOf(payload, payload.length), transferId);
-            if (frames.size() > limits.getMaximumFramesPerTransfer()) {
-                throw new IllegalArgumentException("encoded transfer exceeds configured maximumFramesPerTransfer");
-            }
-            if (CanTransferCodec.decode(frames).getPayload().length > limits.getMaximumTransferPayloadBytes()) {
-                throw new IllegalArgumentException("encoded payload including transport padding exceeds configured maximumTransferPayloadBytes");
-            }
-            tx.counter.next();
-            synchronized (transmitLock) {
-                int accepted = 0;
-                for (CanFrame frame : frames) {
-                    CanSendResult result = driver.send(frame);
-                    if (result != CanSendResult.SENT) {
-                        return new MessagePublishResult(transferId, frames.size(), accepted, result);
-                    }
-                    accepted++;
+        boolean used = false;
+        try {
+            synchronized (tx) {
+                int transferId = tx.counter.peek();
+                List<CanFrame> frames = CanTransferCodec.encode(canId.toCanIdentifier(), format,
+                        Arrays.copyOf(payload, payload.length), transferId);
+                if (frames.size() > limits.getMaximumFramesPerTransfer()) {
+                    throw new IllegalArgumentException("encoded transfer exceeds configured maximumFramesPerTransfer");
                 }
-                return new MessagePublishResult(transferId, frames.size(), accepted, null);
+                if (CanTransferCodec.decode(frames).getPayload().length > limits.getMaximumTransferPayloadBytes()) {
+                    throw new IllegalArgumentException("encoded payload including transport padding exceeds configured maximumTransferPayloadBytes");
+                }
+                tx.counter.next();
+                used = true;
+                synchronized (transmitLock) {
+                    int accepted = 0;
+                    for (CanFrame frame : frames) {
+                        CanSendResult result = driver.send(frame);
+                        if (result != CanSendResult.SENT) {
+                            return new MessagePublishResult(transferId, frames.size(), accepted, result);
+                        }
+                        accepted++;
+                    }
+                    return new MessagePublishResult(transferId, frames.size(), accepted, null);
+                }
+            }
+        } finally {
+            long usedAt = used ? clock.getAsLong() : 0L;
+            synchronized (txSessions) {
+                if (used) {
+                    tx.hasUsed = true;
+                    tx.lastUsedNanos = usedAt;
+                }
+                tx.activeUses--;
+                if (!tx.hasUsed && tx.activeUses == 0 && txSessions.get(subjectId) == tx) {
+                    txSessions.remove(subjectId);
+                }
             }
         }
     }
@@ -163,13 +190,24 @@ public final class CyphalMessageNode implements AutoCloseable {
         synchronized (receiveLock) {
             if (closed) throw new IllegalStateException("node is closed");
             tx = serviceTxSessions.get(txKey);
+            if (tx != null) {
+                serviceTxSessions.remove(txKey);
+                serviceTxSessions.put(txKey, tx);
+                tx.activeUses++;
+            }
         }
         if (tx == null) {
             prebuiltZeroFrames = encodeValidatedRequestFrames(canId, requestPayload, 0);
             synchronized (receiveLock) {
                 if (closed) throw new IllegalStateException("node is closed");
                 tx = serviceTxSessions.get(txKey);
-                if (tx == null) {
+                if (tx != null) {
+                    serviceTxSessions.remove(txKey);
+                    serviceTxSessions.put(txKey, tx);
+                } else {
+                    if (serviceTxSessions.size() >= limits.getMaximumServiceSessions()) {
+                        pruneIdleServiceTxSessionsLocked(clock.getAsLong());
+                    }
                     if (serviceTxSessions.size() >= limits.getMaximumServiceSessions()
                             || pendingCalls.size() >= limits.getMaximumPendingServiceRequests()) {
                         return failedCall(0, ServiceCall.Status.CAPACITY_EXHAUSTED);
@@ -177,65 +215,82 @@ public final class CyphalMessageNode implements AutoCloseable {
                     tx = new ServiceTxSession();
                     serviceTxSessions.put(txKey, tx);
                 }
+                tx.activeUses++;
             }
         }
-        synchronized (tx) {
-            int tid = tx.counter.peek();
-            List<CanFrame> frames = (tid == 0 && prebuiltZeroFrames != null)
-                    ? prebuiltZeroFrames
-                    : encodeValidatedRequestFrames(canId, requestPayload, tid);
-            CompletableFuture<ServiceResponse> future = new CompletableFuture<ServiceResponse>();
-            ServicePendingKey pendingKey = new ServicePendingKey(serverNodeId, serviceId, tid);
-            PendingCall pending = new PendingCall(future, timeoutNanos);
-            synchronized (receiveLock) {
-                if (closed) throw new IllegalStateException("node is closed");
-                if (pendingCalls.size() >= limits.getMaximumPendingServiceRequests())
-                    return failedCall(tid, ServiceCall.Status.CAPACITY_EXHAUSTED);
-                if (pendingCalls.containsKey(pendingKey))
-                    return failedCall(tid, ServiceCall.Status.TRANSFER_ID_IN_USE);
-                pendingCalls.put(pendingKey, pending);
-            }
-            tx.counter.next();
-            int accepted = 0;
-            CanSendResult failure = null;
-            RuntimeException sendException = null;
-            try {
-                synchronized (transmitLock) {
-                    for (CanFrame frame : frames) {
-                        failure = driver.send(frame);
-                        if (failure != CanSendResult.SENT) break;
-                        accepted++;
+        boolean used = false;
+        try {
+            synchronized (tx) {
+                int tid = tx.counter.peek();
+                List<CanFrame> frames = (tid == 0 && prebuiltZeroFrames != null)
+                        ? prebuiltZeroFrames
+                        : encodeValidatedRequestFrames(canId, requestPayload, tid);
+                CompletableFuture<ServiceResponse> future = new CompletableFuture<ServiceResponse>();
+                ServicePendingKey pendingKey = new ServicePendingKey(serverNodeId, serviceId, tid);
+                PendingCall pending = new PendingCall(future, timeoutNanos);
+                synchronized (receiveLock) {
+                    if (closed) throw new IllegalStateException("node is closed");
+                    if (pendingCalls.size() >= limits.getMaximumPendingServiceRequests())
+                        return failedCall(tid, ServiceCall.Status.CAPACITY_EXHAUSTED);
+                    if (pendingCalls.containsKey(pendingKey))
+                        return failedCall(tid, ServiceCall.Status.TRANSFER_ID_IN_USE);
+                    pendingCalls.put(pendingKey, pending);
+                }
+                tx.counter.next();
+                used = true;
+                int accepted = 0;
+                CanSendResult failure = null;
+                RuntimeException sendException = null;
+                try {
+                    synchronized (transmitLock) {
+                        for (CanFrame frame : frames) {
+                            failure = driver.send(frame);
+                            if (failure != CanSendResult.SENT) break;
+                            accepted++;
+                        }
+                    }
+                } catch (RuntimeException ex) {
+                    sendException = ex;
+                }
+                if (sendException != null) {
+                    synchronized (receiveLock) {
+                        if (pendingCalls.get(pendingKey) == pending) pendingCalls.remove(pendingKey);
+                        serviceSendFailures++;
+                        future.completeExceptionally(sendException);
+                    }
+                    throw sendException;
+                }
+                if (accepted < frames.size()) {
+                    synchronized (receiveLock) {
+                        if (pendingCalls.get(pendingKey) == pending) pendingCalls.remove(pendingKey);
+                        serviceSendFailures++;
+                        future.completeExceptionally(new IllegalStateException("service request submission failed: " + failure));
+                    }
+                    return new ServiceCall(tid, frames.size(), accepted,
+                            failure == CanSendResult.DRIVER_CLOSED ? ServiceCall.Status.DRIVER_CLOSED
+                                    : ServiceCall.Status.UNSUPPORTED_FRAME, future, cancellation(pendingKey, pending));
+                }
+                synchronized (receiveLock) {
+                    if (pendingCalls.get(pendingKey) == pending) {
+                        pending.startedNanos = clock.getAsLong();
+                        pending.armed = true;
                     }
                 }
-            } catch (RuntimeException ex) {
-                sendException = ex;
+                return new ServiceCall(tid, frames.size(), accepted, ServiceCall.Status.ACCEPTED,
+                        future, cancellation(pendingKey, pending));
             }
-            if (sendException != null) {
-                synchronized (receiveLock) {
-                    if (pendingCalls.get(pendingKey) == pending) pendingCalls.remove(pendingKey);
-                    serviceSendFailures++;
-                    future.completeExceptionally(sendException);
-                }
-                throw sendException;
-            }
-            if (accepted < frames.size()) {
-                synchronized (receiveLock) {
-                    if (pendingCalls.get(pendingKey) == pending) pendingCalls.remove(pendingKey);
-                    serviceSendFailures++;
-                    future.completeExceptionally(new IllegalStateException("service request submission failed: " + failure));
-                }
-                return new ServiceCall(tid, frames.size(), accepted,
-                        failure == CanSendResult.DRIVER_CLOSED ? ServiceCall.Status.DRIVER_CLOSED
-                                : ServiceCall.Status.UNSUPPORTED_FRAME, future, cancellation(pendingKey, pending));
-            }
+        } finally {
+            long usedAt = used ? clock.getAsLong() : 0L;
             synchronized (receiveLock) {
-                if (pendingCalls.get(pendingKey) == pending) {
-                    pending.startedNanos = clock.getAsLong();
-                    pending.armed = true;
+                if (used) {
+                    tx.hasUsed = true;
+                    tx.lastUsedNanos = usedAt;
+                }
+                tx.activeUses--;
+                if (!tx.hasUsed && tx.activeUses == 0 && serviceTxSessions.get(txKey) == tx) {
+                    serviceTxSessions.remove(txKey);
                 }
             }
-            return new ServiceCall(tid, frames.size(), accepted, ServiceCall.Status.ACCEPTED,
-                    future, cancellation(pendingKey, pending));
         }
     }
 
@@ -338,6 +393,9 @@ public final class CyphalMessageNode implements AutoCloseable {
                     observationOrder = ++receiveObservationOrder;
                 }
                 pruneExpired(now);
+            synchronized (txSessions) {
+                pruneIdleTxSessionsLocked(now);
+            }
                 pruneServiceState(now);
                 if (next.isPresent()) {
                     Delivery delivery = acceptFrame(next.get(), now, observationOrder);
@@ -372,11 +430,15 @@ public final class CyphalMessageNode implements AutoCloseable {
             pendingCalls.clear();
             rxSessions.clear();
             serviceRxSessions.clear();
+            serviceTxSessions.clear();
             deferredDeliveries.clear();
             serviceTasks.clear();
             callbackQueue.clear();
             inFlightTransfers = 0;
             bufferedTransfers = 0;
+        }
+        synchronized (txSessions) {
+            txSessions.clear();
         }
     }
     /** Polls until the driver has no immediately available frame; returns consumed frame count. */
@@ -768,6 +830,11 @@ public final class CyphalMessageNode implements AutoCloseable {
             ServicePendingKey pendingKey = new ServicePendingKey(id.getSourceNodeIdOrPseudoId(), id.getServiceId(), tid);
             PendingCall pending = pendingCalls.remove(pendingKey);
             if (pending == null) { serviceUnmatchedResponses++; return; }
+            ServiceTxSession txSession = serviceTxSessions.get(new ServiceTxKey(id.getSourceNodeIdOrPseudoId(), id.getServiceId()));
+            if (txSession != null) {
+                txSession.hasUsed = true;
+                txSession.lastUsedNanos = timestamp;
+            }
             final ServiceResponse response = new ServiceResponse(id.getSourceNodeIdOrPseudoId(),
                     id.getServiceId(), id.getPriority(), tid, timestamp, payload);
             serviceTasks.add(new Runnable() { @Override public void run() { pending.future.complete(response); } });
@@ -939,6 +1006,40 @@ public final class CyphalMessageNode implements AutoCloseable {
                 final CompletableFuture<ServiceResponse> future = call.future;
                 pending.remove(); serviceTimedOut++;
                 serviceTasks.add(new Runnable() { @Override public void run() { future.completeExceptionally(new TimeoutException("service response timed out")); } });
+            }
+        }
+        pruneIdleServiceTxSessionsLocked(now);
+    }
+
+    private void pruneIdleServiceTxSessionsLocked(long now) {
+        Iterator<Map.Entry<ServiceTxKey, ServiceTxSession>> it = serviceTxSessions.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<ServiceTxKey, ServiceTxSession> entry = it.next();
+            ServiceTxSession s = entry.getValue();
+            if (s.activeUses == 0 && s.hasUsed
+                    && elapsedMoreThan(now, s.lastUsedNanos, limits.getTransferIdTimeoutNanos())
+                    && !hasPendingCallForServiceTxKeyLocked(entry.getKey())) {
+                it.remove();
+            }
+        }
+    }
+
+    private boolean hasPendingCallForServiceTxKeyLocked(ServiceTxKey key) {
+        for (ServicePendingKey pendingKey : pendingCalls.keySet()) {
+            if (pendingKey.server == key.server && pendingKey.service == key.service) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void pruneIdleTxSessionsLocked(long now) {
+        Iterator<Map.Entry<Integer, TxSession>> it = txSessions.entrySet().iterator();
+        while (it.hasNext()) {
+            TxSession s = it.next().getValue();
+            if (s.activeUses == 0 && s.hasUsed
+                    && elapsedMoreThan(now, s.lastUsedNanos, limits.getTransferIdTimeoutNanos())) {
+                it.remove();
             }
         }
     }
@@ -1360,6 +1461,9 @@ public final class CyphalMessageNode implements AutoCloseable {
 
     private static final class TxSession {
         private final TransferIdCounter counter = new TransferIdCounter();
+        private long lastUsedNanos;
+        private boolean hasUsed;
+        private int activeUses;
     }
 
     private static final class ServiceTxKey {
@@ -1368,7 +1472,12 @@ public final class CyphalMessageNode implements AutoCloseable {
         @Override public boolean equals(Object o) { return o instanceof ServiceTxKey && server == ((ServiceTxKey)o).server && service == ((ServiceTxKey)o).service; }
         @Override public int hashCode() { return server * 521 + service; }
     }
-    private static final class ServiceTxSession { private final TransferIdCounter counter = new TransferIdCounter(); }
+    private static final class ServiceTxSession {
+        private final TransferIdCounter counter = new TransferIdCounter();
+        private long lastUsedNanos;
+        private boolean hasUsed;
+        private int activeUses;
+    }
     private static final class ServicePendingKey {
         private final int server, service, tid;
         private ServicePendingKey(int server, int service, int tid) { this.server = server; this.service = service; this.tid = tid; }

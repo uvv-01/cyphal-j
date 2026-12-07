@@ -939,6 +939,72 @@ class CyphalServiceRequestResponseTest {
         assertEquals(0, server.getStatistics().getInFlightTransfers());
     }
 
+    @Test
+    void serviceTxSessionsPruneAfterIdleTimeoutPreserveActiveAndWorkPast128Endpoints() throws Exception {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver driver = new TestDriver(-1);
+        // Bounded 2 service TX sessions with 100ns transfer-ID timeout.
+        CyphalMessageNode client = new CyphalMessageNode(driver, CLIENT, CanFrame.Format.CLASSIC,
+                now::get, new CyphalMessageNodeLimits(100, 100, 8, 8, 16, 100, 2, 4));
+
+        // 1. Call server 20 and complete it at t=0; call server 21 with a pending response kept open.
+        ServiceCall s20 = client.callService(20, SERVICE, 3, new byte[] {1}, 500);
+        assertEquals(0, s20.getTransferId());
+        enqueueResponse(driver, 20, SERVICE, CLIENT, 3, 0, new byte[] {1});
+        client.pollAvailable();
+        assertTrue(s20.getResponse().isDone());
+
+        ServiceCall s21 = client.callService(21, SERVICE, 3, new byte[] {2}, 500);
+        assertEquals(0, s21.getTransferId());
+
+        // Within timeout (t=50), both sessions are retained; a 3rd endpoint hits CAPACITY_EXHAUSTED.
+        now.set(50);
+        assertEquals(ServiceCall.Status.CAPACITY_EXHAUSTED,
+                client.callService(22, SERVICE, 3, new byte[] {3}, 500).getStatus());
+
+        // Advance past t=101: s20 is idle with 0 pending calls -> evicted; s21 still has a pending call -> preserved!
+        now.set(101);
+        ServiceCall s22 = client.callService(22, SERVICE, 3, new byte[] {4}, 500);
+        assertEquals(ServiceCall.Status.ACCEPTED, s22.getStatus());
+        assertEquals(0, s22.getTransferId());
+
+        // s21 must still accept its response AND allocate TID=1 (not reset to 0!) because it had a pending call.
+        enqueueResponse(driver, 21, SERVICE, CLIENT, 3, 0, new byte[] {2});
+        client.pollAvailable();
+        assertEquals(0, s21.getResponse().get().getTransferId());
+        ServiceCall s21Second = client.callService(21, SERVICE, 3, new byte[] {5}, 500);
+        assertEquals(ServiceCall.Status.ACCEPTED, s21Second.getStatus());
+        assertEquals(1, s21Second.getTransferId());
+
+        // Driver failure still consumes TID monotonically.
+        driver.failure = CanSendResult.UNSUPPORTED_FRAME;
+        driver.failAt = driver.sendCount + 1;
+        ServiceCall failedCall = client.callService(21, SERVICE, 3, new byte[] {6}, 500);
+        assertEquals(ServiceCall.Status.UNSUPPORTED_FRAME, failedCall.getStatus());
+        assertEquals(2, failedCall.getTransferId());
+        driver.failAt = -1;
+        assertEquals(3, client.callService(21, SERVICE, 3, new byte[] {7}, 500).getTransferId());
+
+        // Verify a default client (128 sessions) can call >200 distinct (server, service) pairs over time as idle sessions expire.
+        AtomicLong sweepNow = new AtomicLong(0);
+        TestDriver sweepDriver = new TestDriver(-1);
+        CyphalMessageNode sweepClient = new CyphalMessageNode(sweepDriver, CLIENT, CanFrame.Format.CLASSIC,
+                sweepNow::get, CyphalMessageNodeLimits.defaults());
+        for (int svc = 0; svc < 200; svc++) {
+            int remote = 20 + (svc % 20);
+            if (remote == CLIENT) remote++;
+            ServiceCall c = sweepClient.callService(remote, svc, 3, new byte[] {(byte) svc}, 100);
+            assertEquals(ServiceCall.Status.ACCEPTED, c.getStatus());
+            enqueueResponse(sweepDriver, remote, svc, CLIENT, 3, c.getTransferId(), new byte[] {1});
+            sweepClient.pollAvailable();
+            assertTrue(c.getResponse().isDone());
+            sweepNow.addAndGet(CyphalMessageNodeLimits.DEFAULT_TRANSFER_ID_TIMEOUT_NANOS + 1);
+            sweepClient.poll();
+        }
+        sweepClient.close();
+        client.close();
+    }
+
     private static void assertArrayStartsWith(byte[] expected, byte[] actual) {
         assertTrue(actual.length >= expected.length);
         assertArrayEquals(expected, Arrays.copyOf(actual, expected.length));

@@ -528,6 +528,45 @@ class CyphalMessageNodeTest {
                 limits(100, 100, 16, 16, 64, 4096));
     }
 
+    @Test
+    void messageTxSessionsAreBoundedPrunedOnIdleTimeoutPreservedWithinTimeoutAndClearedOnClose() {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver driver = new TestDriver(-1);
+        CyphalMessageNodeLimits custom = new CyphalMessageNodeLimits(100, 100, 8, 8, 16, 100, 8, 8, 3);
+        CyphalMessageNode node = new CyphalMessageNode(driver, 42, CanFrame.Format.CLASSIC, now::get, custom);
+
+        assertEquals(0, node.publishMessage(100, 3, new byte[] {1}).getTransferId());
+        assertEquals(0, node.publishMessage(101, 3, new byte[] {2}).getTransferId());
+        assertEquals(0, node.publishMessage(102, 3, new byte[] {3}).getTransferId());
+        // Within transfer-ID timeout all 3 sessions are active, so a 4th subject is rejected cleanly.
+        now.set(50);
+        assertThrows(IllegalStateException.class, () -> node.publishMessage(103, 3, new byte[] {4}));
+        // Publishing again to existing subject 100 preserves its monotonic TID=1 and refreshes LRU timestamp to 50.
+        assertEquals(1, node.publishMessage(100, 3, new byte[] {5}).getTransferId());
+
+        // Advance past timeout for 101 and 102 (last used at 0), while keeping 100 alive at now=101 (< 50+100).
+        now.set(101);
+        assertEquals(2, node.publishMessage(100, 3, new byte[] {6}).getTransferId());
+        // Subjects 101 & 102 timed out (>100ns idle), so subjects 103 & 104 reclaim their slots cleanly.
+        assertEquals(0, node.publishMessage(103, 3, new byte[] {7}).getTransferId());
+        assertEquals(0, node.publishMessage(104, 3, new byte[] {8}).getTransferId());
+        // Failed transmit still consumes TID cleanly and preserves sequence.
+        driver.failure = CanSendResult.UNSUPPORTED_FRAME;
+        driver.failAt = driver.sendCount + 1;
+        MessagePublishResult failed = node.publishMessage(100, 3, new byte[] {9});
+        assertEquals(3, failed.getTransferId());
+        assertFalse(failed.isFullyAcceptedByDriver());
+        driver.failAt = -1;
+        assertEquals(4, node.publishMessage(100, 3, new byte[] {10}).getTransferId());
+
+        node.close();
+        assertThrows(IllegalStateException.class, () -> node.publishMessage(100, 3, new byte[] {11}));
+        // New node over same driver resets deterministically and supports concurrent publishing within TX bounds.
+        CyphalMessageNode reopened = new CyphalMessageNode(driver, 42, CanFrame.Format.CLASSIC, now::get, custom);
+        assertEquals(0, reopened.publishMessage(100, 3, new byte[] {12}).getTransferId());
+        reopened.close();
+    }
+
     private static CyphalMessageNodeLimits limits(long transferTimeout, long incompleteTimeout,
                                                    int sessions, int inFlight, int frames, int bytes) {
         return new CyphalMessageNodeLimits(transferTimeout, incompleteTimeout,
