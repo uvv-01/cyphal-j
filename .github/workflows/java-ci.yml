@@ -56,7 +56,7 @@ jobs:
 
       - name: Verify production JAR depends only on java.base
         run: |
-          JAR_PATH="$(ls target/cyphal-j-*.jar | head -n 1)"
+          JAR_PATH="$(find target -maxdepth 1 -name 'cyphal-j-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | head -n 1)"
           DEPS="$(jdeps --print-module-deps "$JAR_PATH")"
           echo "jdeps module deps: $DEPS"
           test "$DEPS" = "java.base"
