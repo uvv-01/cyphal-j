@@ -37,6 +37,20 @@ public final class DsdlBitCodec {
         if (source == null) {
             throw new IllegalArgumentException("source must not be null");
         }
+        return read(source, source.length, bitOffset, width, signed);
+    }
+
+    /**
+     * Reads {@code width} LSB-first bits from {@code source} bounded by {@code sourceEndByte}.
+     * Bits at or past {@code sourceEndByte} read as zero without allocating a slice array.
+     */
+    public static long read(byte[] source, int sourceEndByte, int bitOffset, int width, boolean signed) {
+        if (source == null) {
+            throw new IllegalArgumentException("source must not be null");
+        }
+        if (sourceEndByte < 0 || sourceEndByte > source.length) {
+            throw new IllegalArgumentException("sourceEndByte out of bounds");
+        }
         if (bitOffset < 0) {
             throw new IllegalArgumentException("bitOffset must be non-negative");
         }
@@ -48,7 +62,7 @@ public final class DsdlBitCodec {
             int sourceBit = bitOffset + bit;
             int byteIndex = sourceBit >>> 3;
             int mask = 1 << (sourceBit & 7);
-            if (byteIndex < source.length && (((source[byteIndex] & 0xFF) & mask) != 0)) {
+            if (byteIndex < sourceEndByte && (((source[byteIndex] & 0xFF) & mask) != 0)) {
                 value |= 1L << bit;
             }
         }
@@ -66,6 +80,10 @@ public final class DsdlBitCodec {
         return float16BitsToFloat((int) read(source, bitOffset, 16, false));
     }
 
+    public static float readFloat16(byte[] source, int sourceEndByte, int bitOffset) {
+        return float16BitsToFloat((int) read(source, sourceEndByte, bitOffset, 16, false));
+    }
+
     public static void writeFloat32(byte[] destination, int bitOffset, float value) {
         write(destination, bitOffset, 32, Float.floatToRawIntBits(value) & 0xFFFFFFFFL);
     }
@@ -74,12 +92,20 @@ public final class DsdlBitCodec {
         return Float.intBitsToFloat((int) read(source, bitOffset, 32, false));
     }
 
+    public static float readFloat32(byte[] source, int sourceEndByte, int bitOffset) {
+        return Float.intBitsToFloat((int) read(source, sourceEndByte, bitOffset, 32, false));
+    }
+
     public static void writeFloat64(byte[] destination, int bitOffset, double value) {
         write(destination, bitOffset, 64, Double.doubleToRawLongBits(value));
     }
 
     public static double readFloat64(byte[] source, int bitOffset) {
         return Double.longBitsToDouble(read(source, bitOffset, 64, false));
+    }
+
+    public static double readFloat64(byte[] source, int sourceEndByte, int bitOffset) {
+        return Double.longBitsToDouble(read(source, sourceEndByte, bitOffset, 64, false));
     }
 
     /** Converts a 32-bit IEEE-754 float to IEEE-754 binary16 using round-to-nearest-even. */

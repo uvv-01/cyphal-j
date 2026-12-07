@@ -27,7 +27,7 @@ JAVA_RESERVED_WORDS = frozenset(
     with yield record sealed permits var""".split()
 )
 RESERVED_MEMBER_NAMES = frozenset(
-    "serialize deserialize serializedSize toString hashCode equals getClass wait notify notifyAll clone finalize".split()
+    "serialize serializeTo deserialize serializedSize toString hashCode equals getClass wait notify notifyAll clone finalize".split()
 )
 UNION_RESERVED_MEMBER_NAMES = RESERVED_MEMBER_NAMES | frozenset("tag variant".split())
 STATIC_MEMBER_NAMES = frozenset(
