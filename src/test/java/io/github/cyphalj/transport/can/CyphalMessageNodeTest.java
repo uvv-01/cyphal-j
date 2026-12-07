@@ -637,6 +637,64 @@ class CyphalMessageNodeTest {
         reopened.close();
     }
 
+    @Test
+    void anonymousNodeAndAnonymousMessagePublicationEnforceNormativeRules() {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver driver = new TestDriver(-1);
+        CyphalMessageNode anon = CyphalMessageNode.anonymous(driver, CanFrame.Format.CLASSIC,
+                now::get, CyphalMessageNodeLimits.defaults());
+        assertTrue(anon.isAnonymous());
+        assertEquals(CyphalMessageNode.ANONYMOUS_NODE_ID, anon.getLocalNodeId());
+
+        // Anonymous endpoint cannot publish node-addressed messages or invoke/register services.
+        assertThrows(IllegalStateException.class, () -> anon.publishMessage(SUBJECT_A, 3, new byte[] {1}));
+        assertThrows(IllegalStateException.class, () -> anon.callService(7, 10, 3, new byte[] {1}, 100));
+        assertThrows(IllegalStateException.class, () -> anon.registerService(10, req -> new byte[0]));
+
+        // Anonymous publication must reject multi-frame payloads (>7 bytes in Classic CAN).
+        assertThrows(IllegalArgumentException.class, () -> anon.publishAnonymousMessage(SUBJECT_A, 2, new byte[8]));
+        MessagePublishResult pub1 = anon.publishAnonymousMessage(SUBJECT_A, 2, new byte[] {1, 2, 3});
+        assertTrue(pub1.isFullyAcceptedByDriver());
+        assertEquals(1, pub1.getFrameCount());
+        assertEquals(0, pub1.getTransferId());
+        CyphalCanId wireId1 = CyphalCanId.fromFrame(driver.sent.get(0));
+        assertTrue(wireId1.isAnonymous());
+        assertEquals(SUBJECT_A, wireId1.getSubjectId());
+
+        // Explicit pseudoNodeId validation and variation across auto calls.
+        assertThrows(IllegalArgumentException.class, () -> anon.publishAnonymousMessage(SUBJECT_A, 2, 128, new byte[] {1}));
+        assertTrue(anon.publishAnonymousMessage(SUBJECT_A, 2, 77, new byte[] {4, 5}).isFullyAcceptedByDriver());
+        assertEquals(77, CyphalCanId.fromFrame(driver.sent.get(1)).getSourceNodeIdOrPseudoId());
+        assertTrue(anon.publishAnonymousMessage(SUBJECT_A, 2, new byte[] {1, 2, 3}).isFullyAcceptedByDriver());
+        assertNotEquals(wireId1.getSourceNodeIdOrPseudoId(),
+                CyphalCanId.fromFrame(driver.sent.get(2)).getSourceNodeIdOrPseudoId());
+
+        // Anonymous node can subscribe and ignore addressed service traffic cleanly.
+        List<CyphalMessage> rx = new ArrayList<CyphalMessage>();
+        anon.subscribe(SUBJECT_A, rx::add);
+        driver.enqueue(driver.sent.get(0));
+        driver.enqueue(CanTransferCodec.encode(
+                CyphalCanId.service(2, 10, 0, 7, CyphalCanId.ServiceRole.REQUEST).toCanIdentifier(),
+                CanFrame.Format.CLASSIC, new byte[] {9}, 0).get(0));
+        anon.pollAvailable();
+        assertEquals(1, rx.size());
+        assertTrue(rx.get(0).isAnonymous());
+        assertEquals(1, anon.getStatistics().getIgnoredFrames());
+        anon.close();
+
+        // CAN FD anonymous supports up to 63 bytes single-frame and rejects 64+ bytes;
+        // assigned-ID nodes preserve TX session TIDs across anonymous sends.
+        TestDriver fdDriver = new TestDriver(-1);
+        CyphalMessageNode assignedFd = new CyphalMessageNode(fdDriver, 42, CanFrame.Format.FD,
+                now::get, CyphalMessageNodeLimits.defaults());
+        assertFalse(assignedFd.isAnonymous());
+        assertEquals(0, assignedFd.publishMessage(SUBJECT_A, 3, new byte[] {1}).getTransferId());
+        assertTrue(assignedFd.publishAnonymousMessage(SUBJECT_A, 2, new byte[63]).isFullyAcceptedByDriver());
+        assertThrows(IllegalArgumentException.class, () -> assignedFd.publishAnonymousMessage(SUBJECT_A, 2, new byte[64]));
+        assertEquals(1, assignedFd.publishMessage(SUBJECT_A, 3, new byte[] {2}).getTransferId());
+        assignedFd.close();
+    }
+
     private static CyphalMessageNodeLimits limits(long transferTimeout, long incompleteTimeout,
                                                    int sessions, int inFlight, int frames, int bytes) {
         return new CyphalMessageNodeLimits(transferTimeout, incompleteTimeout,

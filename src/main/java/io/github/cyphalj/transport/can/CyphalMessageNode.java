@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -24,7 +25,10 @@ public final class CyphalMessageNode implements AutoCloseable {
     private static final int TAIL_TRANSFER_ID = 0x1F;
 
     private final CanDriver driver;
+    public static final int ANONYMOUS_NODE_ID = -1;
+
     private final int localNodeId;
+    private final AtomicInteger anonymousPseudoCounter = new AtomicInteger();
     private final CanFrame.Format format;
     private final LongSupplier clock;
     private final CyphalMessageNodeLimits limits;
@@ -76,8 +80,17 @@ public final class CyphalMessageNode implements AutoCloseable {
 
     public CyphalMessageNode(CanDriver driver, int localNodeId, CanFrame.Format format,
                              LongSupplier clock, CyphalMessageNodeLimits limits) {
+        this(driver, localNodeId, format, clock, limits, false);
+    }
+
+    private CyphalMessageNode(CanDriver driver, int localNodeId, CanFrame.Format format,
+                              LongSupplier clock, CyphalMessageNodeLimits limits, boolean anonymous) {
         if (driver == null) throw new IllegalArgumentException("driver must not be null");
-        if (localNodeId < 0 || localNodeId > 127) {
+        if (anonymous) {
+            if (localNodeId != ANONYMOUS_NODE_ID) {
+                throw new IllegalArgumentException("anonymous node must use ANONYMOUS_NODE_ID");
+            }
+        } else if (localNodeId < 0 || localNodeId > 127) {
             throw new IllegalArgumentException("localNodeId must be in [0, 127]");
         }
         if (format == null) throw new IllegalArgumentException("format must not be null");
@@ -91,12 +104,83 @@ public final class CyphalMessageNode implements AutoCloseable {
     }
 
     /**
+     * Creates an anonymous Cyphal/CAN message endpoint with no assigned node-ID.
+     * Anonymous endpoints can subscribe to messages and transmit single-frame anonymous messages,
+     * but cannot publish node-addressed messages, call services, or handle service requests.
+     */
+    public static CyphalMessageNode anonymous(CanDriver driver, CanFrame.Format format) {
+        return anonymous(driver, format, System::nanoTime, CyphalMessageNodeLimits.defaults());
+    }
+
+    /**
+     * Creates an anonymous Cyphal/CAN message endpoint with custom clock and resource limits.
+     */
+    public static CyphalMessageNode anonymous(CanDriver driver, CanFrame.Format format,
+                                              LongSupplier clock, CyphalMessageNodeLimits limits) {
+        return new CyphalMessageNode(driver, ANONYMOUS_NODE_ID, format, clock, limits, true);
+    }
+
+    public boolean isAnonymous() {
+        return localNodeId == ANONYMOUS_NODE_ID;
+    }
+
+    public int getLocalNodeId() {
+        return localNodeId;
+    }
+
+    /**
      * Publishes an already serialized payload. Transfer-ID state is owned by
      * this node per subject-ID and starts at zero. An ID is consumed for every
      * attempt, including a local driver failure, so partially submitted
      * transfers are never retried under a reused ID.
      */
+    /**
+     * Publishes a single-frame anonymous Cyphal/CAN message (Cyphal/CAN v1.0 &sect;4.2.1.1)
+     * with an automatically mixed 7-bit pseudo-node-ID in [0, 127].
+     */
+    public MessagePublishResult publishAnonymousMessage(int subjectId, int priority, byte[] payload) {
+        if (payload == null) throw new IllegalArgumentException("payload must not be null");
+        int mixed = (subjectId * 31) ^ Arrays.hashCode(payload) ^ anonymousPseudoCounter.getAndIncrement();
+        return publishAnonymousMessage(subjectId, priority, mixed & 0x7F, payload);
+    }
+
+    /**
+     * Publishes a single-frame anonymous Cyphal/CAN message using an explicit 7-bit pseudo-node-ID.
+     * Multi-frame anonymous transfers are forbidden by Cyphal/CAN v1.0 and rejected.
+     */
+    public MessagePublishResult publishAnonymousMessage(int subjectId, int priority, int pseudoNodeId, byte[] payload) {
+        synchronized (receiveLock) {
+            if (closed) throw new IllegalStateException("node is closed");
+        }
+        if (payload == null) throw new IllegalArgumentException("payload must not be null");
+        int singleFrameMax = format == CanFrame.Format.CLASSIC ? 7 : 63;
+        if (payload.length > singleFrameMax) {
+            throw new IllegalArgumentException(
+                    "anonymous transfers must fit in a single frame (" + singleFrameMax + " bytes max for " + format + ")");
+        }
+        if (payload.length > limits.getMaximumTransferPayloadBytes()) {
+            throw new IllegalArgumentException("payload exceeds configured maximumTransferPayloadBytes");
+        }
+        CyphalCanId canId = CyphalCanId.message(priority, subjectId, pseudoNodeId, true);
+        List<CanFrame> frames = CanTransferCodec.encode(canId.toCanIdentifier(), format,
+                Arrays.copyOf(payload, payload.length), 0);
+        synchronized (transmitLock) {
+            int accepted = 0;
+            for (CanFrame frame : frames) {
+                CanSendResult result = driver.send(frame);
+                if (result != CanSendResult.SENT) {
+                    return new MessagePublishResult(0, frames.size(), accepted, result);
+                }
+                accepted++;
+            }
+            return new MessagePublishResult(0, frames.size(), accepted, null);
+        }
+    }
+
     public MessagePublishResult publishMessage(int subjectId, int priority, byte[] payload) {
+        if (localNodeId < 0) {
+            throw new IllegalStateException("anonymous node must use publishAnonymousMessage");
+        }
         synchronized (receiveLock) {
             if (closed) throw new IllegalStateException("node is closed");
         }
@@ -168,6 +252,9 @@ public final class CyphalMessageNode implements AutoCloseable {
      */
     public ServiceCall callService(int serverNodeId, int serviceId, int priority,
                                    byte[] requestPayload, long timeoutNanos) {
+        if (localNodeId < 0) {
+            throw new IllegalStateException("anonymous node cannot invoke services");
+        }
         synchronized (receiveLock) {
             if (closed) throw new IllegalStateException("node is closed");
         }
@@ -301,6 +388,9 @@ public final class CyphalMessageNode implements AutoCloseable {
 
     /** Registers a request handler. The handler runs synchronously on the polling thread. */
     public ServiceSubscription registerService(int serviceId, ServiceHandler handler) {
+        if (localNodeId < 0) {
+            throw new IllegalStateException("anonymous node cannot register service handlers");
+        }
         synchronized (receiveLock) {
             if (closed) throw new IllegalStateException("node is closed");
         }
@@ -624,7 +714,8 @@ public final class CyphalMessageNode implements AutoCloseable {
 
     private void acceptServiceFrame(CanFrame frame, CyphalCanId id, long now, long observationOrder) {
         synchronized (receiveLock) {
-            if (id.getDestinationNodeId() != localNodeId
+            if (localNodeId < 0
+                    || id.getDestinationNodeId() != localNodeId
                     || id.getSourceNodeIdOrPseudoId() == localNodeId) {
                 ignoredFrames++;
                 return;

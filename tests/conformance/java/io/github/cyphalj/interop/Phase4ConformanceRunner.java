@@ -150,10 +150,12 @@ public final class Phase4ConformanceRunner {
     }
 
     private static void runAnonTx(SocketCanDriver driver) {
-        int canId = CyphalCanId.message(2, 1236, 99, true).toCanIdentifier();
-        byte[] frame = {(byte) 0xDE, (byte) 0xAD, (byte) 0xBE, (byte) 0xEF, (byte) 0xE0};
-        if (driver.send(new CanFrame(canId, true, CanFrame.Format.CLASSIC, frame, -1L)) != CanSendResult.SENT) {
-            throw new AssertionError("Anon TX send failed");
+        try (CyphalMessageNode anon = CyphalMessageNode.anonymous(driver, CanFrame.Format.CLASSIC)) {
+            byte[] payload = {(byte) 0xDE, (byte) 0xAD, (byte) 0xBE, (byte) 0xEF};
+            MessagePublishResult res = anon.publishAnonymousMessage(1236, 2, 99, payload);
+            if (!res.isFullyAcceptedByDriver() || res.getFrameCount() != 1) {
+                throw new AssertionError("Anon TX publish failed: " + res.getFailure());
+            }
         }
         System.out.println("JAVA_P4_ANON_TX_OK");
     }
