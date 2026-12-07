@@ -41,3 +41,10 @@ Verified build-time generator [`tools/dsdl-java-generator/generate.py`](../../to
 - Non-scalar DSDL constant types (`InvalidTypeError` in Cyphal DSDL / PyDSDL) or `> 64`-bit integer / `float128` primitives.
 - `void` padding inside `@union` definitions (rejected by Cyphal DSDL / `pydsdl`).
 - Legacy Cyphal/UAVCAN v0 (`canard` v0) or Cyphal v1.1 transport semantics.
+## Phase 4.1 Update — Generator Stabilization & Zero-Slice Serialization
+
+Following the independent technical audit, the DSDL generator (`tools/dsdl-java-generator/`) was stabilized without breaking existing single-version APIs:
+1. **Internal identifier isolation (Fix 5):** Generated method parameters (`_cj_source`, `_cj_destination`, `_cj_byteOffset`, `_cj_byteLength`) and local variables (`_cj_*`) no longer share unprefixed names with DSDL fields such as `source`, `bitOffset`, `destination`, `offset`, `length`, `value`, `result`, and `buffer` (`test_field_collisions.py`).
+2. **Stable multi-version naming (Fix 6):** `--version-naming stable` (default) retains `<Type>` for the lowest `(major, minor)` version so adding `1.1` alongside `1.0` does not rename existing `1.0` classes; `--version-naming versioned` explicitly generates `<Type>_<major>_<minor>` for all versions (`test_stable_multi_version_naming.py`).
+3. **Zero-slice nested ser/deser (Fix 8):** Generated types emit `serializeTo(byte[], int)` and `deserialize(byte[], int, int)` using bounded `DsdlBitCodec.read(source, sourceEndByte, ...)`, eliminating intermediate `serialize()` buffers and $O(N^2)$ `Arrays.copyOfRange` tail slicing while keeping `long[]` field signatures intact for API compatibility (`test_allocation_and_zero_slice.py`).
+4. **Documentation accuracy (Fix 9):** Corrected `tools/dsdl-java-generator/README.md` to reflect actual `DsdlBitCodec.read`/`write` boolean encoding, strict `[min, max]` validation (no automatic saturation cast-mode), and active CAN FD transport support.

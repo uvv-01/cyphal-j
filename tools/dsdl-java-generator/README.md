@@ -15,7 +15,7 @@ Pinned dependencies in `requirements.lock` (verified inside `/home/cyphal/tools/
 ## CLI Usage
 
 ```bash
-python3 generate.py --dsdl <root-dir> [--dsdl <root-dir> ...] [--lookup <lookup-root> ...] --out <java-output-dir>
+python3 generate.py --dsdl <root-dir> [--dsdl <root-dir> ...] [--lookup <lookup-root> ...] [--version-naming stable|versioned] --out <java-output-dir>
 ```
 
 Each `--dsdl` directory must contain one or more DSDL root-namespace subdirectories (following `pydsdl.read_namespace` rules without nested root namespaces).
@@ -24,21 +24,21 @@ Each `--dsdl` directory must contain one or more DSDL root-namespace subdirector
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| Booleans (`bool`) | Supported | 1-bit DSDL encoding (`DsdlBitCodec.readBoolean` / `writeBoolean`) |
-| Unsigned integers (`uint1..uint64`) | Supported | 1â€“64 bit LSB-first bit-level packing; `uint64` stored in `long` |
-| Signed integers (`int2..int64`) | Supported | 2â€“64 bit two's-complement sign extension |
-| Truncated vs saturated integer cast mode | Supported | Saturation applied on serialization for saturated fields |
+| Booleans (`bool`) | Supported | 1-bit DSDL encoding via `DsdlBitCodec.read(..., 1, false) != 0L` and `DsdlBitCodec.write(..., 1, val ? 1L : 0L)` |
+| Unsigned integers (`uint1..uint64`) | Supported | 1–64 bit LSB-first bit-level packing; `uint64` stored in `long`; arrays use `long[]` for source API compatibility |
+| Signed integers (`int2..int64`) | Supported | 2–64 bit two's-complement sign extension |
+| Truncated vs saturated integer cast mode | **Not implemented** | Constructors enforce strict `[minimum, maximum]` bounds via `IllegalArgumentException`; cast-mode clamping/wrapping is not applied |
 | IEEE-754 floats (`float16`, `float32`, `float64`) | Supported | Round-to-nearest-even `float16` conversion in `DsdlBitCodec` |
 | Void padding (`void1..void64`) in structures | Supported | Zero-filled on serialization; skipped on deserialization |
 | DSDL constants (`bool`, integers, `uint8` ASCII char literals, floats) | Supported | Emitted as Java `public static final` fields (`long`, `boolean`, `float`, `double`); non-scalar constants rejected |
-| Simultaneous DSDL minor/major versions (`Foo.1.0`, `Foo.1.1`) | Supported | Single-version types keep `<Type>`; multi-version types disambiguate via `<Type>_<major>_<minor>` with versioned cross-references preserved |
-| Fixed & variable arrays (`T[N]`, `T[<=N]`) | Supported | Fixed and variable arrays of scalars and composites; implicit zero-extension past short payloads |
-| Nested composites (`@sealed` and `@extent` delimited) | Supported | 32-bit delimiter header written/validated on serialization/deserialization |
+| Multi-version DSDL types (`Foo.1.0`, `Foo.1.1`) | Supported | `--version-naming stable` (default) preserves unversioned `<Type>` for the lowest `(major, minor)` version and suffixes newer versions as `<Type>_<major>_<minor>`; `--version-naming versioned` suffixes all versions deterministically |
+| Fixed & variable arrays (`T[N]`, `T[<=N]`) | Supported | Offset/length serialization (`serializeTo`) and zero-slice bounded deserialization (`deserialize(src, off, len)`); implicit zero-extension within enclosing slice bounds |
+| Nested composites (`@sealed` and `@extent` delimited) | Supported | 32-bit delimiter header written/validated on serialization/deserialization without `Arrays.copyOfRange` tail slicing |
 | Unions (`@union`, `@sealed`, `@extent`) | Supported | Static factory constructors per variant + tag validation; `void` in unions rejected |
 | Service request/response pairs | Supported | Emits `<Name>Request` and `<Name>Response` Java types |
-| Java keyword / `_` identifier mangling | Supported | Appends `_`; post-mangle name collisions rejected explicitly |
-| Byte-aligned fast paths & string conveniences | Excluded | All fields encoded bit-accurately via `DsdlBitCodec` |
-| CAN FD >8B single-frame transport framing | Excluded | Transport framing remains Classic CAN 2.0B (handled by `CyphalMessageNode`) |
+| Java keyword / `_cj_` / member collisions | Supported | Appends `_` to Java keywords, reserved member methods, and `_cj_`-prefixed identifiers; generated parameters/locals use `_cj_` so DSDL field names like `source`, `bitOffset`, `destination`, `offset`, `length`, `value`, `result`, and `buffer` compile unmangled |
+| Byte-aligned fast paths & string conveniences | Excluded | All fields encoded bit-accurately via `DsdlBitCodec` (`long[]` preserved for small unsigned arrays) |
+| Classic CAN & CAN FD transport framing | Supported *(in transport)* | Transport layer (`CanTransferCodec` / `CyphalMessageNode`) supports both Classic CAN (8B MTU) and CAN FD (64B MTU with DLC padding) |
 
 ## Verification
 

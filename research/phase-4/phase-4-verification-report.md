@@ -66,3 +66,12 @@ Phase 4 performs **independent software verification** against Cyphal v1.0 speci
 
 - **Software-Side Phase 4 Verdict:** **COMPLETE** â€” every software-verifiable Phase 4 acceptance criterion (independent `libcanard v4.0.0` vectors, bidirectional Classic CAN and CAN FD `vcan0` interoperability, PyDSDL constants/versioning/evolution audit, deterministic resource/stress tests, zero-dep Java 8 bytecode/runtime checks) has **PASSED** with raw reproducible evidence retained.
 - **Physical Hardware / Embedded Work (`DEFERRED â€” NOT TESTED`):** Physical CAN/CAN-FD transceivers & bus arbitration, named embedded board/SoC execution, Embedded JVM (`MinimalVM` / `MicroEJ` / `JamaicaVM`), native JNI/SNI `CanDriver` + `ADR-012` hardware error contract revisions, and on-target WCET analysis remain strictly deferred until target hardware is provisioned.
+## 8. Phase 4.1 Post-Audit Remediation Addendum
+
+See [`../phase-4-1/phase-4-1-completion-report.md`](../phase-4-1/phase-4-1-completion-report.md) for the subsequent Phase 4.1 fixes applied on top of the Phase 4 baseline:
+- Stray/malformed continuation frames no longer discard active healthy RX assemblies (messages and services).
+- Unknown service requests and unmatched responses no longer allocate or evict persistent `serviceRxSessions`.
+- Both `txSessions` and `serviceTxSessions` enforce capacity limits cleanly and prune idle sessions past `transferIdTimeoutNanos`.
+- CAN FD TX removes redundant `CanTransferCodec.decode` self-decoding and validates logical payload limits across exact DLC boundaries (`9..70B` verified), while RX permits only zero-valued excess CAN FD DLC padding.
+- Public `CyphalMessageNode.anonymous(...)` and `publishAnonymousMessage(...)` now drive `p4_case_03b` over `vcan0`.
+- DSDL generator identifier collision safety, stable default multi-version naming, zero-slice `serializeTo`/`deserialize`, docs accuracy, and expanded CI verification.

@@ -1,6 +1,6 @@
 # Cyphal/CAN Service Request/Response
 
-This guide describes the current Step 3.7 service API in `CyphalMessageNode`. Request and response payloads are already serialized byte arrays; DSDL serialization is outside this step. The normative baseline is [Cyphal Specification v1.0, revision 2025-05-16](https://specification.opencyphal.org/Cyphal_Specification.pdf), especially §§4.1.1.4–4.1.1.7, 4.1.4, and 4.2.1.
+This guide describes the Cyphal/CAN v1.0 unicast service request/response API in `CyphalMessageNode` (assigned node-ID endpoints only; `CyphalMessageNode.anonymous(...)` endpoints reject `callService` and `registerService` with `IllegalStateException`). The normative baseline is [Cyphal Specification v1.0, revision 2025-05-16](https://specification.opencyphal.org/Cyphal_Specification.pdf), especially §§4.1.1.4–4.1.1.7, 4.1.4, and 4.2.1.
 
 ## One node owns polling
 
@@ -29,7 +29,7 @@ The response is exposed as a read-only Java `Future<ServiceResponse>` (`Future.c
 
 `registerService(serviceId, handler)` returns an `AutoCloseable` registration. A duplicate registration for the same service is rejected. Closing the registration prevents future handler selection; an already-selected callback may finish.
 
-Handlers run synchronously on the polling thread. They receive an immutable `ServiceRequest` and return serialized response bytes. The response uses the request's service-ID, client destination, priority, and Transfer-ID. A thrown exception, null response, or response exceeding the configured bound is counted and suppresses the response. Unknown service requests are counted and receive no response. Request duplicates are suppressed before application handler invocation.
+Handlers run synchronously on the polling thread. They receive an immutable `ServiceRequest` and return serialized response bytes. The response uses the request's service-ID, client destination, priority, and Transfer-ID. A thrown exception, null response, or response exceeding the configured bound is counted and suppresses the response. Unknown service requests (single-frame or multi-frame for unregistered service IDs) and unmatched responses (with no matching entry in `pendingCalls`) are validated for protocol framing and counted without allocating or evicting persistent `serviceRxSessions`, preserving duplicate suppression for registered services. Closing a `ServiceSubscription` also clears its request RX session state.
 
 Keep handlers short and non-blocking. Reentrant `poll()` from a service handler or message callback returns `false`. Exceptions thrown by a handler are isolated from the receive loop. Futures complete on the polling thread; dependent actions attached to the future may therefore execute synchronously during polling.
 
@@ -43,12 +43,12 @@ The server applies sequence ordering and duplicate suppression to request sessio
 
 ## Limits and counters
 
-`CyphalMessageNodeLimits` bounds outgoing service session counters (`maximumServiceSessions`), pending requests (`maximumPendingServiceRequests`), message and service receive sessions (`maximumReceiveSessions` per session table, reported together by `getActiveReceiveSessions()`), shared in-flight plus buffered transfers (`maximumInFlightTransfers`, evicting the globally oldest incomplete assembly across messages and services), frames per transfer, and reassembled payload bytes. Validation or pending-capacity rejection on an unused outgoing service target does not consume a `maximumServiceSessions` slot. Capacity exhaustion is visible in call status or node statistics; the implementation does not create unbounded queues.
+`CyphalMessageNodeLimits` bounds outgoing service TX sessions (`maximumServiceSessions`, default 128; idle sessions with zero pending calls are automatically pruned past `transferIdTimeoutNanos` so endpoint churn does not permanently exhaust capacity), outgoing message TX sessions (`maximumMessageTxSessions`), pending requests (`maximumPendingServiceRequests`), message and service receive sessions (`maximumReceiveSessions` per session table), shared in-flight plus buffered transfers (`maximumInFlightTransfers`), frames per transfer, and logical payload bytes (tolerating legal zero-valued CAN FD DLC padding while dropping non-zero excess). Validation or pending-capacity rejection on an unused outgoing service target does not consume a `maximumServiceSessions` slot. Capacity exhaustion is visible in call status or node statistics; the implementation does not create unbounded queues.
 
 `CyphalMessageNodeStatistics` includes service request/response counts, unknown requests, duplicate requests, stale requests (`getServiceStaleRequests()`), unmatched responses, timed-out calls, handler failures, send failures, malformed service frames, and pending request count. `getReorderedTransfers()` remains message-only in Step 3.7; held service requests are visible through `getBufferedTransfers()` and stale purged service requests through `getServiceStaleRequests()`. Resource drops, evictions, and incomplete-transfer timeouts use the shared node counters.
 
 ## Scope limits
 
-This API does not provide DSDL serialization, a generic RPC framework, background threads, application-level retries, server-side response caching, or physical CAN access. Handler failure and unknown services have no wire-level error response in this step. The implementation has software tests only; it does not claim full Cyphal conformance, hardware validation, real-time determinism, or external-node interoperability.
+This API does not provide DSDL serialization, a generic RPC framework, background threads, application-level retries, server-side response caching, or physical CAN access. Handler failure and unknown services have no wire-level error response in this step. Verified across deterministic JVM unit tests and bidirectional `vcan0` Classic CAN and CAN FD interoperability suites against pinned `libcanard v4.0.0`. Physical CAN hardware, embedded targets, and real-time WCET remain deferred.
 
 See [ADR-016](../../design/decisions/ADR-016-service-request-response.md) and the [Step 3.7 report](../../research/phase-3/step-3.7-service-request-response.md).
