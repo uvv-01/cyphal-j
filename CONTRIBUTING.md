@@ -2,7 +2,7 @@
 
 Thank you for considering a contribution to Cyphal-J.
 
-Cyphal-J is an independently authored Java implementation and evaluation project. It is currently in its implementation-foundation stage. The protocol engine, transport handling and embedded adapters are not yet complete.
+Cyphal-J is an independently authored Java implementation and evaluation project. Its Cyphal/CAN v1.0 protocol core and build-time PyDSDL-to-Java generator are implemented and verified in JVM/VM and Linux `vcan0` test environments; physical CAN hardware and embedded runtime adapters remain deferred.
 
 ## License and contributions
 

@@ -4,7 +4,7 @@
 
 Cyphal-J is an independently authored Java implementation and evaluation project. The initial implementation target is Cyphal/CAN with a controlled v1.0 compatibility baseline. Cyphal v1.1 is tracked separately as forward-compatibility research.
 
-The project is not yet a complete protocol implementation. This document records the current architecture and distinguishes implemented frame I/O from protocol functionality that remains future work.
+This document records the Cyphal-J architecture and distinguishes verified pure-Java protocol and build-time DSDL layers from deferred physical hardware and embedded runtime integration.
 
 ## Logical architecture
 
@@ -23,11 +23,11 @@ Version-aware protocol processing
     |
 Transfer engine
     |
-Cyphal/CAN transport mapping
+Cyphal/CAN transport mapping & session engine (implemented)
     |
 Transport-neutral CAN frame driver contract (implemented)
     |-- deterministic in-memory driver (implemented)
-    |-- platform-specific CAN adapter (future)
+    |-- platform-specific physical CAN adapter (deferred)
             |
          native / OS interface (where required)
             |
@@ -61,7 +61,7 @@ The initial build is a single Maven module. Logical package boundaries are enfor
 
 PyDSDL is the planned parser/model frontend. Java generation is build-time tooling. Generated Java types must follow the Java 8 source/API baseline and must not require Python at runtime.
 
-The existing F1/F2 DSDL PoC is a bounded experiment, not the production generator and not complete DSDL support.
+The build-time generator in `tools/dsdl-java-generator/` (packaged as `:dsdl-generator` zip) targets `io.github.cyphalj.dsdl.DsdlBitCodec` using `pydsdl 1.25.0` and `Jinja2 3.1.6`. Historical Step 2.6 PoC experiments remain archived under `tools/dsdl-java-poc/`.
 
 ## Execution and resource design
 
