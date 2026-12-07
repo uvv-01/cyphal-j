@@ -1,6 +1,6 @@
 # Cyphal-J Installation & External Consumer Guide
 
-This guide explains how to consume `io.github.uvv-01:cyphal-j` from an independent Java 8+ Maven project, generate Java classes from custom `.dsdl` schemas without cloning the Cyphal-J repository, and verify message/service communication over `InMemoryCanBus`.
+This guide explains how to consume `io.github.uvv-01:cyphal-j` from an independent Java 8+ Maven project (see the runnable standalone project in [`examples/external-consumer/`](../../examples/external-consumer/)), generate Java classes from custom `.dsdl` schemas without cloning the Cyphal-J repository, and verify message/service communication over `InMemoryCanBus`.
 
 ## 1. Prerequisites
 

@@ -26,3 +26,6 @@ Thumbs.db
 tests/interoperability/libcanard-v4/build/
 
 tests/conformance/build/
+
+# Independent external consumer build output
+/examples/external-consumer/target/

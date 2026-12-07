@@ -16,10 +16,10 @@ Pinned dependencies in `requirements.lock` (verified inside `/home/cyphal/tools/
 
 External consumers can obtain the build-time generator in two ways without cloning the full `cyphal-j` repository:
 
-1. **Maven `:dsdl-generator` archive (`maven-dependency-plugin:unpack`):**
-   Unpack `io.github.uvv-01:cyphal-j:<version>:zip:dsdl-generator` into `${project.build.directory}/dsdl-generator`, install `requirements.lock` once in your Python environment (`pip install -r requirements.lock`), and invoke `generate.py` during `generate-sources`. See [External Consumer Guide](../../docs/development/EXTERNAL-CONSUMER.md).
-2. **Python package metadata (`pyproject.toml`):**
-   Install from an unpacked archive or tagged subdirectory with `pip install --no-deps .` (after installing pinned dependencies from `requirements.lock`), exposing the `cyphal-j-dsdl-gen` console script.
+1. **Path A — Maven `:dsdl-generator` archive (`maven-dependency-plugin:unpack`):**
+   Unpack `io.github.uvv-01:cyphal-j:<version>:zip:dsdl-generator` into `${project.build.directory}/dsdl-generator`, install pinned dependencies (`pip install -r requirements.lock`), and invoke `generate.py` during `generate-sources`. No `setuptools` or wheel build is needed. See [External Consumer Guide](../../docs/development/EXTERNAL-CONSUMER.md).
+2. **Path B — Python package installation (`pyproject.toml`, `cyphal_j_dsdl_gen`):**
+   Install in an isolated Python >= 3.9 environment using `pip install <unpacked-zip-dir>` (requires PEP 517 build tooling / `setuptools>=68` at install time, which pulls pinned `pydsdl==1.25.0`, `Jinja2==3.1.6`, `MarkupSafe==3.0.4`), exposing the `cyphal-j-dsdl-gen` CLI. Verified in a clean Python 3.12 virtual environment to produce byte-identical Java sources as Path A.
 
 Java projects depend on `io.github.uvv-01:cyphal-j` at runtime (`io.github.cyphalj.dsdl.DsdlBitCodec`); Python and PyDSDL are strictly **build-time** dependencies.
 

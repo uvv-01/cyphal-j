@@ -19,11 +19,14 @@ dependencies = [
 ]
 
 [project.scripts]
-cyphal-j-dsdl-gen = "generate:main"
+cyphal-j-dsdl-gen = "cyphal_j_dsdl_gen.generate:main"
 
 [tool.setuptools]
-py-modules = ["generate"]
+packages = ["cyphal_j_dsdl_gen"]
 include-package-data = false
 
+[tool.setuptools.package-dir]
+cyphal_j_dsdl_gen = "."
+
 [tool.setuptools.package-data]
-"*" = ["templates/*.j2", "requirements.lock", "requirements.in", "README.md"]
+cyphal_j_dsdl_gen = ["templates/*.j2", "requirements.lock", "requirements.in", "README.md"]

@@ -1,0 +1,7 @@
+uint16 channel_id
+@sealed
+---
+bool found
+float32 gain
+uint8[<=8] label
+@sealed

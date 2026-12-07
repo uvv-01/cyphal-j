@@ -156,6 +156,16 @@ jobs:
           python -m pip install -r requirements.lock
           python -m unittest discover -s tests -p "test_*.py" -v
 
+      - name: Verify pip package installation and cyphal-j-dsdl-gen CLI in isolated venv (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          python -m venv "${{ runner.temp }}/dsdl-cli-venv"
+          "${{ runner.temp }}/dsdl-cli-venv/bin/python" -m pip install ./tools/dsdl-java-generator
+          "${{ runner.temp }}/dsdl-cli-venv/bin/cyphal-j-dsdl-gen" --dsdl examples/external-consumer/src/main/dsdl --out "${{ runner.temp }}/dsdl-cli-out"
+          test -f "${{ runner.temp }}/dsdl-cli-out/acme/SensorReading.java"
+          test -f "${{ runner.temp }}/dsdl-cli-out/acme/GetScaleRequest.java"
+          test -f "${{ runner.temp }}/dsdl-cli-out/acme/GetScaleResponse.java"
+
   maven-wrapper-windows:
     name: Maven Wrapper (Windows)
     runs-on: windows-latest
@@ -169,3 +179,42 @@ jobs:
           java-version: '17'
       - name: Verify through Windows Maven Wrapper
         run: .\mvnw.cmd --batch-mode --no-transfer-progress clean verify
+
+  external-consumer:
+    name: External Consumer Verification (JDK 17 & JDK 8)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin JDK 8 (runtime under test)
+        id: jdk8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Set up Temurin JDK 17 (build toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install DSDL generator dependencies
+        run: python -m pip install -r tools/dsdl-java-generator/requirements.lock
+
+      - name: Install Cyphal-J into isolated local Maven repository
+        run: ./mvnw --batch-mode --no-transfer-progress clean install -DskipTests -Dmaven.repo.local="${{ runner.temp }}/m2-isolated"
+
+      - name: Build, generate DSDL from :dsdl-generator zip, and run external consumer (JDK 17 & JDK 8)
+        working-directory: examples/external-consumer
+        run: |
+          mvn --batch-mode --no-transfer-progress clean test -Dmaven.repo.local="${{ runner.temp }}/m2-isolated" -Ddsdl.python=python
+          mvn --batch-mode --no-transfer-progress test -Dmaven.repo.local="${{ runner.temp }}/m2-isolated" -Ddsdl.python=python -Djvm="${{ steps.jdk8.outputs.path }}/bin/java"
+          mvn --batch-mode --no-transfer-progress exec:java -Dexec.mainClass=com.example.consumer.ExternalConsumerApp -Dmaven.repo.local="${{ runner.temp }}/m2-isolated" -Ddsdl.python=python

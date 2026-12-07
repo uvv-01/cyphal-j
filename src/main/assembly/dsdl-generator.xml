@@ -11,6 +11,7 @@
             <directory>${project.basedir}/tools/dsdl-java-generator</directory>
             <outputDirectory/>
             <includes>
+                <include>__init__.py</include>
                 <include>generate.py</include>
                 <include>pyproject.toml</include>
                 <include>README.md</include>

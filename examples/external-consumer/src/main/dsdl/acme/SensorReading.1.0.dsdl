@@ -1,0 +1,5 @@
+uint16 PROTOCOL_VERSION = 1
+uint16 sensor_id
+float16 value_c
+bool ok
+@sealed

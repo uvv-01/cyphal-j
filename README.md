@@ -14,7 +14,7 @@ Cyphal-J is verified across pure-Java Cyphal/CAN v1.0 framing/CRC/ID codecs, a d
 
 ## Quick Start (External Consumer)
 
-Declare `io.github.uvv-01:cyphal-j` in Maven (to test locally from source, run `./mvnw install` first; full step-by-step instructions and DSDL integration live in [External Consumer Guide](docs/development/EXTERNAL-CONSUMER.md)):
+Declare `io.github.uvv-01:cyphal-j` in Maven (to test locally from source, run `./mvnw install` first; a complete standalone consumer project is provided at [`examples/external-consumer/`](examples/external-consumer/) and documented in [External Consumer Guide](docs/development/EXTERNAL-CONSUMER.md)):
 
 ```xml
 <dependency>
