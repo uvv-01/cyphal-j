@@ -17,7 +17,13 @@ node.registerService(42, request -> {
 
 ServiceCall call = node.callService(serverNodeId, 42, 3, serializedRequest, timeoutNanos);
 if (call.isFullyAcceptedByDriver()) {
-    // Poll the same node until call.getResponse().isDone() or your application deadline.
+    // CyphalMessageNode has no background thread; poll the same node until the future completes or times out.
+    while (!call.getResponse().isDone()) {
+        if (node.pollAvailable() == 0) {
+            Thread.sleep(1); // or yield/wait in your application event loop
+        }
+    }
+    ServiceResponse response = call.getResponse().get(); // throws ExecutionException(TimeoutException) on expiry
 }
 ```
 
