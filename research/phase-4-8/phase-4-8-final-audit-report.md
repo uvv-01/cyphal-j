@@ -2,12 +2,13 @@
 
 - **Repository:** `/home/cyphal/projects/cyphal-j`
 - **Branch:** `research/step-3.9-virtual-can`
-- **Verified HEAD:** `de3ce849481c6fe3c11a7b96fa5f6fe4b7317c69` (matches Phase 4.1 completion report claim of HEAD `de3ce84...` at `research/step-3.9-virtual-can`)
-- **Commit Range Audited (Phase 4.1 remediation over `510ed1a`):** `510ed1ad5aa9f69a7a46b6e6797e164d7c87f907..de3ce849481c6fe3c11a7b96fa5f6fe4b7317c69` (`11` local commits)
-- **Remote Comparison:** `ahead 28` commits vs `origin/research/step-3.9-virtual-can` (unpushed)
-- **Working Tree:** Untracked prior audit reports `research/audit/cyphal-j-independent-technical-audit.md` (`Dec 4`, `63,189 B`) and `research/audit/critical-findings-verification.md` (`Dec 4`, `44,875 B`) preserved untouched; zero modified tracked files; `HEAD` left intact at `de3ce849481c6fe3c11a7b96fa5f6fe4b7317c69` with this report added at `research/phase-4-8/phase-4-8-final-audit-report.md`
-- **Audit Verdict — Phase 4 Software Scope (VM / JDK 8 & 17 / `vcan0` / PyDSDL):** **PASS** *(conditional closure for the verified software/VM/virtual-CAN scope; **must push branch & observe green GitHub Actions CI before PR merge**)*
-- **Hardware / Embedded Readiness (Step 3.10 / Gate D):** **DEFERRED — NOT TESTED**
+- **Verified Pre-Publish Audit HEAD:** `de3ce849481c6fe3c11a7b96fa5f6fe4b7317c69` (matched Phase 4.1 completion report claim of HEAD `de3ce84...` at `research/step-3.9-virtual-can`)
+- **Published Audit Commit:** `44e7d5aec3c4dcc9d4d0fe52eba7efe163e51ad5` (`docs: add Phase 4.8 final independent audit report`, fast-forward push `38918d9..44e7d5a` to `origin/research/step-3.9-virtual-can`)
+- **Commit Range Audited (Phase 4.1 remediation over `510ed1a`):** `510ed1ad5aa9f69a7a46b6e6797e164d7c87f907..de3ce849481c6fe3c11a7b96fa5f6fe4b7317c69` (`11` commits) + Phase 4.8 closeout doc commit(s)
+- **Hosted Java CI Run (Verified on `44e7d5a`):** [`Java CI #47882083576`](https://github.com/uvv-01/cyphal-j/actions/runs/47882083576) — **PASS (`6/6` jobs green)**
+- **Working Tree:** Untracked prior baseline audit reports `research/audit/cyphal-j-independent-technical-audit.md` (`Dec 4`, `63,189 B`) and `research/audit/critical-findings-verification.md` (`Dec 4`, `44,875 B`) preserved untouched; zero modified tracked files
+- **Final Phase 4 Verdict (Software / VM / JDK 8, 17, 21 / PyDSDL / Local `vcan0` Scope):** **COMPLETE — PASS**
+- **Physical CAN / CAN-FD Hardware, Embedded JVM, & Hardware Timing (Step 3.10 / Gate D):** **DEFERRED — NOT TESTED**
 
 ---
 
@@ -38,7 +39,7 @@ Sources audited: [`critical-findings-verification.md`](../audit/critical-finding
 | **F-07** | P1 Spec/Bound | CAN FD DLC padding caused `maximumTransferPayloadBytes == logical.length` rejections & dropped service responses | `c179736` (logical length + `frameCount` on TX; `validateRxPayload` tolerates legal zero-valued FD DLC padding on RX, drops non-zero excess) | `CyphalMessageNodeTest#canFdLogicalPayloadBoundariesAcceptExactLimitRejectAboveAndRejectNonZeroPadding`, `CyphalServiceRequestResponseTest#canFdServiceRequestAndResponseExactBoundariesAndNonZeroPadding` | Exact limits `{9,10,11,12,13,45,46,47,48,62,63,64,70}`, `±1 B`, Classic CAN, & non-zero padding pass at `de3ce84`; CAN FD `vcan0` `4/4` PASS at `829b40e` | **CLOSED — VERIFIED FIX** |
 | **F-08** | P1 API/Test | No `CyphalMessageNode` anonymous TX API; `p4_case_03b` bypassed node via raw `SocketCanDriver` | `66ac296` (`CyphalMessageNode.anonymous(...)`, `isAnonymous()`, `getLocalNodeId()`, `publishAnonymousMessage(...)`; `Phase4ConformanceRunner.runAnonTx` updated) | `CyphalMessageNodeTest#anonymousNodeAndAnonymousMessagePublicationEnforceNormativeRules`, `Phase4ConformanceRunner` `p4_case_03b` | Unit checks pass at `de3ce84`; live `vcan0` `p4_case_03b` (`JAVA_P4_ANON_TX_OK` / `LC_ANON_RX_OK`) PASS at `66ac296` & `829b40e` | **CLOSED — VERIFIED FIX** |
 | **F-09** | P1 Docs | Stale root `README.md` (`Step 3.7`); wrong `DsdlBitCodec.readBoolean`, saturation cast mode, CAN FD excluded claims | `cab7f5a` (`README.md`, `tools/dsdl-java-generator/README.md`, `CYPHAL-CAN-*.md`, `CYPHAL-V1-TRACEABILITY-MATRIX.md`, Phase 4 addenda) | Manual line-by-line audit on `HEAD` | Contradictions resolved; minor nit: `CanTransferCodec.java:111–120` Javadoc omits single-frame FD zero-padding note | **CLOSED — DOC FIXES VERIFIED** |
-| **F-10** | P1 CI/Hygiene | Hosted CI skipped `-Pdsdl-codegen`, expanded generator, JDK 8, and branch pushes; `vcan0` scripts dirtied tracked evidence | `829b40e` (`.github/workflows/java-ci.yml`, `vcan-interop.yml`, `--update-evidence` / `build/` defaults in `run_*.sh`, `TESTING.md`) | Local `-Djvm` JDK 8 check (`107/107`), clean `git status` after script runs | Workflows configured cleanly, **but ZERO hosted GitHub Actions runs exist yet** (`28` unpushed commits; `vcan-interop.yml` untested on Azure runners) | **LOCALLY CLOSED / HOSTED CI UNEXECUTED** |
+| **F-10** | P1 CI/Hygiene | Hosted CI skipped `-Pdsdl-codegen`, expanded generator, JDK 8, and branch pushes; `vcan0` scripts dirtied tracked evidence | `829b40e` (`.github/workflows/java-ci.yml`, `vcan-interop.yml`, `--update-evidence` / `build/` defaults in `run_*.sh`, `TESTING.md`) | Local `-Djvm` JDK 8 check (`107/107`), clean `git status` after script runs, and hosted [`Java CI #47882083576`](https://github.com/uvv-01/cyphal-j/actions/runs/47882083576) (`6/6` jobs PASS on `44e7d5a`) | Hosted Java/DSDL/Windows/JDK 8 CI verified PASS; `vcan-interop.yml` remains manual-only (`workflow_dispatch`, unexecuted on hosted runners) | **CLOSED — VERIFIED *(JAVA CI GREEN; VCAN MANUAL-ONLY)*** |
 | **F-11** | P1 Spec/Design | RX dropped oversized padded transfers instead of Cyphal implicit truncation to extent | Refined in `c179736`: `validateRxPayload` trims valid zero-valued FD DLC padding cleanly; non-zero excess beyond `maximumTransferPayloadBytes` still drops | `CyphalMessageNodeTest#canFdLogicalPayloadBoundaries...` | Intentional RX memory bound at transport (`resourceLimitDrops++`), paired with DSDL-level extent/zero-extension tolerance | **CLOSED — REFINED DESIGN LIMITATION** |
 | **F-12** | N/A | Audit Pass 5 Claim C ("top-level `@extent` omits `EXTENT_BYTES`") | No code change required | Verified in `critical-findings-verification.md` & `test_conformance_audit.py` | Empirical check proved PyDSDL wraps `@extent` types in `DelimitedType` | **FALSE POSITIVE (CONFIRMED)** |
 | **F-13** | Hardware | Physical CAN/CAN-FD transceivers & bus, native JNI/SNI `CanDriver`, `ADR-012` hardware errors, MinimalVM/MicroEJ/JamaicaVM, WCET | Explicit deferral retained in `README.md`, `TESTING.md`, `CYPHAL-V1-TRACEABILITY-MATRIX.md`, `phase-4-1-completion-report.md` | None in VM | Blocked on physical embedded hardware and target JVM provisioning | **DEFERRED — HARDWARE** |
@@ -57,7 +58,15 @@ Inspected `.github/workflows/java-ci.yml` (`177` lines) and `.github/workflows/v
    - `maven-wrapper-windows` (`windows-latest`): runs `.\mvnw.cmd clean verify`.
 2. **`vcan-interop.yml` (`workflow_dispatch`, manual only):**
    - Checks out pinned `OpenCyphal/libcanard` `d362f195c074f37056dfe5aef33e4558da3cd53a`, attempts `sudo modprobe vcan` (with `linux-modules-extra-$(uname -r)` fallback), creates/tears down `vcan0`, and runs `run_interop.sh all`, `run_phase4_conformance.sh`, `run_phase4_canfd_conformance.sh`.
-3. **Critical Honesty Note:** Neither `java-ci.yml` nor `vcan-interop.yml` has **ever executed on GitHub Actions** for the `28` commits ahead of `origin/research/step-3.9-virtual-can`. Hosted CI execution remains **UNVERIFIED** until pushed. Standard GitHub-hosted Azure Linux runners may also omit the `vcan` kernel module.
+3. **Hosted Execution Results (`44e7d5aec3c4dcc9d4d0fe52eba7efe163e51ad5`):**
+   - **Hosted `Java CI` (`push` to `research/step-3.9-virtual-can`):** Run [`47882083576`](https://github.com/uvv-01/cyphal-j/actions/runs/47882083576) completed with **`success` (`6/6` jobs green)**:
+     - `Verify + DSDL Codegen (JDK 17)` (`104` default + `jdeps: java.base` + `107` `-Pdsdl-codegen` + classfile v52) — **PASS**
+     - `Verify + DSDL Codegen (JDK 21)` (`104` default + `jdeps: java.base` + `107` `-Pdsdl-codegen` + classfile v52) — **PASS**
+     - `Java 8 Runtime Execution` (`107/107` JUnit + DSDL integration inside Temurin JDK 8 JVM) — **PASS**
+     - `DSDL Generators (ubuntu-latest)` (PoC `11/11` `OK` + expanded generator `12/12` `OK`) — **PASS**
+     - `DSDL Generators (windows-latest)` (PoC `11/11` `OK` + expanded generator `12/12` `OK`) — **PASS**
+     - `Maven Wrapper (Windows)` (`104/104` via `.\mvnw.cmd clean verify`) — **PASS**
+   - **Hosted `vcan-interop.yml` Limitation:** `.github/workflows/vcan-interop.yml` is `workflow_dispatch`-only (not yet on default branch `main`, and zero hosted runs exist); standard GitHub-hosted Azure Linux kernels frequently omit `vcan`. Hosted virtual-CAN execution is therefore **NOT RUN / NOT CLAIMED**; virtual-CAN evidence comes from the Ubuntu `24.04` VM runs on `vcan0`.
 
 ---
 
@@ -79,7 +88,8 @@ Note: Commit `de3ce84` added only `research/phase-4-1/phase-4-1-completion-repor
 | Phase 4 CAN FD `vcan0` (`libcanard v4.0.0`) | `./tests/conformance/run_phase4_canfd_conformance.sh` | `829b40e` *(identical code/scripts)* | `4/4` cases (`p4_fd_case_01`..`04`): `PASS` | **PASS** |
 | Step 3.9 `vcan0` (`libcanard v4.0.0`) | `./tests/interoperability/libcanard-v4/run_interop.sh all` | `829b40e` *(identical code/scripts)* | `6/6` cases (`A`..`F`): `PASS` | **PASS** |
 | JMH heap/GC smoke check | `java -Xms256m -Xmx256m -XX:+UseG1GC ... CyphalJmhBenchmark.canTransferCodecMultiFrame64B` | `829b40e` *(identical code)* | `152,331.731 ops/s`, `gc.alloc.rate.norm: 1944.004 B/op` | **PASS** |
-| Hosted GitHub Actions CI run | `.github/workflows/java-ci.yml` & `vcan-interop.yml` on GitHub | N/A | **Not executed** (branch unpushed) | **NOT RUN** |
+| Hosted GitHub Actions `Java CI` (`6/6` jobs) | Push to `research/step-3.9-virtual-can` -> [`47882083576`](https://github.com/uvv-01/cyphal-j/actions/runs/47882083576) | `44e7d5a` | `6/6` green (`JDK 17`, `JDK 21`, `JDK 8`, `DSDL Ubuntu/Windows`, `Maven Windows`) | **PASS** |
+| Hosted `vcan-interop.yml` | `.github/workflows/vcan-interop.yml` (`workflow_dispatch`) | N/A | **Not executed** (manual-only; hosted Azure runners often lack `vcan`) | **NOT RUN** |
 | Multi-fork JMH campaign / `public_regulated_data_types` | Full benchmark & external upstream DSDL tree | N/A | Outside Phase 4.1 bounded scope | **NOT RUN** |
 | Physical CAN/CAN-FD & Embedded Targets | Step 3.10 / Gate D (`EMB-01` / `EMB-02`) | N/A | No CAN transceiver, embedded MCU/Linux board, native JNI/SNI driver, or Embedded JVM SDK | **DEFERRED — HARDWARE** |
 
@@ -96,6 +106,10 @@ Inspected `README.md`, `tools/dsdl-java-generator/README.md`, `docs/development/
 
 ## 6. Final Audit Verdict & Release Readiness
 
-- **Phase 4 Software Completion Verdict:** **PASS** *(for the verified Linux `x86_64` VM, Java 8/17/21 `--release 8` / `java.base`-only runtime, PyDSDL `1.25.0`, and SocketCAN `vcan0` vs `libcanard v4.0.0` scope)*.
-- **Can Phase 4 be closed for the software/VM/virtual-CAN scope?** **Yes** — every confirmed P1 defect and targeted P2 defect is fixed with clean regression tests, documentation matches implementation, all non-destructive local verification suites pass cleanly on `de3ce84`/`829b40e`, and hardware/embedded items remain explicitly deferred.
-- **Smallest remaining action before merging/releasing branch `research/step-3.9-virtual-can`:** Push `research/step-3.9-virtual-can` (including this Phase 4.8 audit report if desired to commit) and confirm hosted GitHub Actions CI passes `.github/workflows/java-ci.yml`. *(Optional minor cleanup: update `CanTransferCodec.java:111–120` Javadoc for single-frame FD zero-padding.)*
+- **Phase 4 Final Disposition:** **COMPLETE** *(for the verified software, Linux/Windows VM, JDK `8`/`17`/`21` `--release 8` / `java.base`-only runtime, PyDSDL `1.25.0`, hosted `Java CI`, and local Linux `vcan0` vs `libcanard v4.0.0` interoperability scope)*.
+- **Basis for Closure:** Every confirmed P1 defect and targeted P2 defect is fixed with regression tests, documentation matches implementation, all non-destructive local verification suites pass cleanly on `de3ce84`/`829b40e`, branch `research/step-3.9-virtual-can` is published on `origin`, and hosted GitHub Actions [`Java CI #47882083576`](https://github.com/uvv-01/cyphal-j/actions/runs/47882083576) is **green across all `6/6` jobs**.
+- **Explicitly Deferred (Not Claimed Complete):**
+  - Physical CAN 2.0B / CAN FD transceiver hardware & real bus evaluation (`Step 3.10` / `Gate D`) — **DEFERRED — NOT TESTED**
+  - Embedded board execution, Embedded JVM targets (MinimalVM / MicroEJ / JamaicaVM), native JNI/SNI `CanDriver`, and hardware timing / WCET — **DEFERRED — NOT TESTED**
+  - Hosted GitHub Actions `vcan-interop.yml` execution (manual `workflow_dispatch`-only; not executed on GitHub-hosted runners) — **NOT RUN IN HOSTED CI**
+- **Next Action / PR Readiness:** Branch `research/step-3.9-virtual-can` is published and verified ready for human review/PR without merging automatically. *(Optional future cleanup: update `CanTransferCodec.java:111–120` Javadoc for single-frame FD zero-padding.)*
