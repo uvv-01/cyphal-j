@@ -39,7 +39,7 @@ UNION_STATIC_MEMBER_NAMES = STATIC_MEMBER_NAMES | frozenset("TAG_BIT_LENGTH Vari
 def mangle_identifier(name: str, extra_reserved: frozenset[str] = frozenset()) -> str:
     if not RAW_IDENTIFIER.fullmatch(name):
         raise ValueError(f"Unsupported non-identifier DSDL name: {name!r}")
-    if name in JAVA_RESERVED_WORDS or name in extra_reserved:
+    if name in JAVA_RESERVED_WORDS or name in extra_reserved or name.startswith("_cj_"):
         mangled = f"{name}_"
     else:
         mangled = name
