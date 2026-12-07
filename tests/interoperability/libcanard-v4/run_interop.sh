@@ -6,17 +6,25 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 LIBCANARD_DIR="${LIBCANARD_DIR:-}"
 IFACE="${VCAN_IFACE:-vcan0}"
 BUILD_DIR="$SCRIPT_DIR/build"
-TRACES_DIR="$SCRIPT_DIR/traces"
-RESULTS_DIR="$SCRIPT_DIR/results"
-
-REQ_CASE="${1:-all}"
-case "$REQ_CASE" in
-  A|B|C|D|E|F|messages|services|all) ;;
-  *)
-    echo "Usage: $0 [A|B|C|D|E|F|messages|services|all]" >&2
-    exit 2
-    ;;
-esac
+UPDATE_EVIDENCE=0
+REQ_CASE="all"
+for arg in "$@"; do
+  case "$arg" in
+    --update-evidence) UPDATE_EVIDENCE=1 ;;
+    A|B|C|D|E|F|messages|services|all) REQ_CASE="$arg" ;;
+    *)
+      echo "Usage: $0 [A|B|C|D|E|F|messages|services|all] [--update-evidence]" >&2
+      exit 2
+      ;;
+  esac
+done
+if [ "$UPDATE_EVIDENCE" -eq 1 ]; then
+  TRACES_DIR="${TRACES_DIR:-$SCRIPT_DIR/traces}"
+  RESULTS_DIR="${RESULTS_DIR:-$SCRIPT_DIR/results}"
+else
+  TRACES_DIR="${TRACES_DIR:-$BUILD_DIR/traces}"
+  RESULTS_DIR="${RESULTS_DIR:-$BUILD_DIR/results}"
+fi
 
 PINNED_LIBCANARD_SHA="d362f195c074f37056dfe5aef33e4558da3cd53a"
 if [ -z "$LIBCANARD_DIR" ]; then

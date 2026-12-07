@@ -4,7 +4,11 @@ on:
   push:
     branches:
       - main
+      - 'research/**'
+      - 'phase-*'
+      - 'feature/**'
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,7 +19,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify (JDK ${{ matrix.java }})
+    name: Verify + DSDL Codegen (JDK ${{ matrix.java }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -26,20 +30,53 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Set up JDK
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install DSDL generator dependencies
+        run: python -m pip install -r tools/dsdl-java-generator/requirements.lock
+
       - name: Show toolchain
         run: |
           java -version
           ./mvnw --version
+          python --version
 
-      - name: Verify build and tests
+      - name: Verify default build, tests, and package
         run: ./mvnw --batch-mode --no-transfer-progress clean verify
+
+      - name: Verify production JAR depends only on java.base
+        run: |
+          JAR_PATH="$(ls target/cyphal-j-*.jar | head -n 1)"
+          DEPS="$(jdeps --print-module-deps "$JAR_PATH")"
+          echo "jdeps module deps: $DEPS"
+          test "$DEPS" = "java.base"
+
+      - name: Verify build and tests with build-time DSDL codegen profile
+        run: ./mvnw --batch-mode --no-transfer-progress test -Pdsdl-codegen -Ddsdl.python=python
+
+      - name: Verify Java 8 bytecode major version (52) for main and generated classes
+        run: |
+          python - <<'PY'
+          import pathlib, struct
+          bad = []
+          for root in [pathlib.Path("target/classes"), pathlib.Path("target/test-classes")]:
+              for cf in root.rglob("*.class"):
+                  magic, _minor, major = struct.unpack(">IHH", cf.read_bytes()[:8])
+                  if magic != 0xCAFEBABE or major != 52:
+                      bad.append((str(cf), major))
+          assert not bad, f"Non-Java-8 classfiles found: {bad[:5]}"
+          print("Verified all main, test, and generated DSDL classfiles use Java 8 (major version 52).")
+          PY
 
       - name: Upload test reports on failure
         if: failure()
@@ -48,8 +85,43 @@ jobs:
           name: surefire-reports-jdk-${{ matrix.java }}
           path: target/surefire-reports/
           if-no-files-found: ignore
+
+  java8-runtime:
+    name: Java 8 Runtime Execution
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin JDK 8 (runtime under test)
+        id: jdk8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Set up Temurin JDK 17 (build toolchain per pom.xml)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install DSDL generator dependencies
+        run: python -m pip install -r tools/dsdl-java-generator/requirements.lock
+
+      - name: Run full JUnit + DSDL integration suite inside JDK 8 JVM
+        run: |
+          "${{ steps.jdk8.outputs.path }}/bin/java" -version
+          ./mvnw --batch-mode --no-transfer-progress test -Pdsdl-codegen -Ddsdl.python=python -Djvm="${{ steps.jdk8.outputs.path }}/bin/java"
+
   dsdl-generator:
-    name: DSDL generator reproducibility (${{ matrix.os }})
+    name: DSDL Generators (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -58,28 +130,39 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (javac --release 8 verification)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install pinned DSDL PoC dependencies
-        working-directory: tools/dsdl-java-poc
-        run: python -m pip install -r requirements.lock
-      - name: Verify generator output is reproducible
+
+      - name: Verify Step 2.6 DSDL PoC reproducibility and tests
         working-directory: tools/dsdl-java-poc
         run: |
+          python -m pip install -r requirements.lock
           python generate.py
           git diff --exit-code -- generated/java
-      - name: Run DSDL PoC tests
-        working-directory: tools/dsdl-java-poc
-        run: python -m unittest discover -s tests -p "test_*.py" -v
+          python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Verify build-time DSDL generator suite (collisions, versioning, zero-slice, Java 8 compile/exec)
+        working-directory: tools/dsdl-java-generator
+        run: |
+          python -m pip install -r requirements.lock
+          python -m unittest discover -s tests -p "test_*.py" -v
+
   maven-wrapper-windows:
     name: Maven Wrapper (Windows)
     runs-on: windows-latest
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-      - name: Set up JDK
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin

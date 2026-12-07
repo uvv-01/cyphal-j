@@ -99,3 +99,27 @@ Avoid adding empty directories until the first relevant test or fixture exists.
 ## Current coverage boundary
 
 Step 3.2 adds executable frame-model and in-memory driver tests, alongside the Java 8 class-file compatibility guard. These tests validate frame structure, immutable payload handling, driver lifecycle, delivery, loopback, capability rejection and bounded receive queues. They do not validate Cyphal CAN identifiers, transfer framing, CRC, Transfer-ID handling, message/service behavior, physical CAN interoperability or embedded runtime support. Protocol-specific suites are added alongside their corresponding implementation steps.
+## DSDL Code Generation, Java 8 Execution, and Virtual-CAN Checks
+
+Run build-time DSDL code generation and integration tests:
+
+```sh
+./mvnw --batch-mode --no-transfer-progress clean verify -Pdsdl-codegen -Ddsdl.python=python3
+(cd tools/dsdl-java-generator && python3 -m unittest discover -s tests -p "test_*.py" -v)
+```
+
+Execute the full compiled JUnit suite directly on a Java 8 runtime while using JDK 17+ for Maven itself:
+
+```sh
+./mvnw --batch-mode --no-transfer-progress test -Pdsdl-codegen -Ddsdl.python=python3 -Djvm=/path/to/jdk8/bin/java
+```
+
+Run Linux `vcan0` Classic CAN and CAN FD interoperability against pinned `OpenCyphal/libcanard` v4.0.0 (`d362f195`):
+
+```sh
+./tests/interoperability/libcanard-v4/run_interop.sh all
+./tests/conformance/run_phase4_conformance.sh
+./tests/conformance/run_phase4_canfd_conformance.sh
+```
+
+By default these scripts write transient logs and `candump` traces under each harness `build/` directory so committed evidence under `research/phase-4/evidence*` and `tests/interoperability/libcanard-v4/{results,traces}` is preserved; pass `--update-evidence` only when intentionally refreshing tracked evidence. Note that GitHub-hosted `ubuntu-latest` (Azure kernel) runners frequently omit the `vcan` kernel module, so `.github/workflows/vcan-interop.yml` is manual (`workflow_dispatch`) and live virtual-CAN checks run locally on Linux hosts/VMs with `vcan` enabled.

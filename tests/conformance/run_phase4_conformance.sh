@@ -5,10 +5,24 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 INTEROP_DIR="$REPO_ROOT/tests/interoperability/libcanard-v4"
 BUILD_DIR="$SCRIPT_DIR/build"
-EVIDENCE_DIR="$REPO_ROOT/research/phase-4/evidence"
+UPDATE_EVIDENCE=0
+for arg in "$@"; do
+  if [ "$arg" = "--update-evidence" ]; then UPDATE_EVIDENCE=1; fi
+done
+if [ "$UPDATE_EVIDENCE" -eq 1 ]; then
+  EVIDENCE_DIR="${EVIDENCE_DIR:-$REPO_ROOT/research/phase-4/evidence}"
+else
+  EVIDENCE_DIR="${EVIDENCE_DIR:-$BUILD_DIR/evidence}"
+fi
 IFACE="${VCAN_IFACE:-vcan0}"
 LIBCANARD_DIR="${LIBCANARD_DIR:-$REPO_ROOT/../libcanard}"
-DSDL_PYTHON="${DSDL_PYTHON:-/home/cyphal/tools/dsdl-venv/bin/python}"
+if [ -z "${DSDL_PYTHON:-}" ]; then
+  if [ -x /home/cyphal/tools/dsdl-venv/bin/python ]; then
+    DSDL_PYTHON="/home/cyphal/tools/dsdl-venv/bin/python"
+  else
+    DSDL_PYTHON="$(command -v python3)"
+  fi
+fi
 
 ACTUAL_SHA="$(git -C "$LIBCANARD_DIR" rev-parse HEAD)"
 if [ "$ACTUAL_SHA" != "d362f195c074f37056dfe5aef33e4558da3cd53a" ]; then

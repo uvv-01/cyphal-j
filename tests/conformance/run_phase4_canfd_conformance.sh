@@ -4,7 +4,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build/canfd"
-EVIDENCE_DIR="$REPO_ROOT/research/phase-4/evidence-canfd"
+UPDATE_EVIDENCE=0
+for arg in "$@"; do
+  if [ "$arg" = "--update-evidence" ]; then UPDATE_EVIDENCE=1; fi
+done
+if [ "$UPDATE_EVIDENCE" -eq 1 ]; then
+  EVIDENCE_DIR="${EVIDENCE_DIR:-$REPO_ROOT/research/phase-4/evidence-canfd}"
+else
+  EVIDENCE_DIR="${EVIDENCE_DIR:-$BUILD_DIR/evidence-canfd}"
+fi
 IFACE="${VCAN_IFACE:-vcan0}"
 LIBCANARD_DIR="${LIBCANARD_DIR:-$REPO_ROOT/../libcanard}"
 
