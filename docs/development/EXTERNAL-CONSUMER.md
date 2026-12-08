@@ -8,7 +8,7 @@ This guide explains how to consume `io.github.uvv-01:cyphal-j` from an independe
 - **Maven 3.9.6+**
 - **Python >= 3.9** with build-time DSDL dependencies installed from `requirements.lock` (`pydsdl==1.25.0`, `Jinja2==3.1.6`)
 
-Until `0.1.0` is published to Maven Central, populate your local Maven repository from a verified `cyphal-j` release candidate checkout:
+Until `0.1.0` is published to Maven Central by the maintainer, populate your local Maven repository from a verified `cyphal-j` release candidate checkout:
 
 ```bash
 ./mvnw --batch-mode --no-transfer-progress install -DskipTests
@@ -21,7 +21,7 @@ Add `cyphal-j` as a runtime dependency, unpack the `:dsdl-generator` zip classif
 ```xml
 <properties>
     <maven.compiler.release>8</maven.compiler.release>
-    <cyphalj.version>0.1.0-rc.1</cyphalj.version>
+    <cyphalj.version>0.1.0</cyphalj.version>
     <dsdl.python>python3</dsdl.python>
 </properties>
 

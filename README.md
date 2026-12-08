@@ -2,8 +2,8 @@
 
 An independently authored Java 8 (`java.base`-only) implementation and evaluation library for the **Cyphal/CAN v1.0** communication protocol, accompanied by a build-time PyDSDL-to-Java code generator.
 
-- **Current Version:** `0.1.0-rc.1` *(Release Candidate — not yet published to Maven Central)*
-- **Maven Coordinates:** `io.github.uvv-01:cyphal-j:0.1.0-rc.1` *(groupId matches the repository owner namespace `uvv-01`; Java public packages use `io.github.cyphalj.*`)*
+- **Current Version:** `0.1.0` *(Release package prepared — awaiting maintainer tag & publication)*
+- **Maven Coordinates:** `io.github.uvv-01:cyphal-j:0.1.0` *(groupId matches the repository owner namespace `uvv-01`; Java public packages use `io.github.cyphalj.*`)*
 - **Java Runtime Baseline:** Java 8+ bytecode (major v52), zero runtime dependencies outside `java.base` (`--release 8`, verified on JDK 8/17/21 CI and BellSoft Liberica JDK 8/17)
 
 ## Project & Verification Status
@@ -20,7 +20,7 @@ Declare `io.github.uvv-01:cyphal-j` in Maven (to test locally from source, run `
 <dependency>
     <groupId>io.github.uvv-01</groupId>
     <artifactId>cyphal-j</artifactId>
-    <version>0.1.0-rc.1</version>
+    <version>0.1.0</version>
 </dependency>
 ```
 
@@ -93,6 +93,7 @@ Key guides and reports:
 - [Build-Time DSDL Generator Guide](tools/dsdl-java-generator/README.md)
 - [Cyphal v1.0 Traceability Matrix](docs/development/CYPHAL-V1-TRACEABILITY-MATRIX.md)
 - [Embedded Java Compatibility Assessment](research/phase-5/embedded-java-compatibility-assessment.md)
+- [Release 0.1.0 Package & Checklists](docs/release/RELEASE-0.1.0.md)
 - [Contributing](CONTRIBUTING.md) | [Changelog](CHANGELOG.md) | [License](LICENSE) | [Third-Party Notices](THIRD_PARTY_NOTICES.md)
 
 ## Research Integrity & Author

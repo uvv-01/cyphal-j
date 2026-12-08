@@ -7,7 +7,7 @@
     <!-- Coordinates match verified GitHub namespace uvv-01; Java packages use io.github.cyphalj.* -->
     <groupId>io.github.uvv-01</groupId>
     <artifactId>cyphal-j</artifactId>
-    <version>0.1.0-rc.1</version>
+    <version>0.1.0</version>
     <packaging>jar</packaging>
 
     <name>Cyphal-J</name>
