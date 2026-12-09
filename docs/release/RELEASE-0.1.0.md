@@ -91,7 +91,7 @@ See [`tools/dsdl-java-generator/README.md`](../../tools/dsdl-java-generator/READ
 
 ## 5. Known Limitations & Explicitly Deferred Scope
 
-- **Physical CAN / CAN FD Hardware (`Step 3.10` / `Gate D`):** Not executed on physical CAN transceivers, real buses, or embedded target boards. Production hardware usage requires supplying a user-implemented `CanDriver`.
+- **Physical CAN / CAN FD Hardware:** Not executed on physical CAN transceivers, real buses, or embedded target boards. Production hardware usage requires supplying a user-implemented `CanDriver`.
 - **Native JNI / SNI Drivers:** No production native SocketCAN or RTOS `CanDriver` ships in `cyphal-j-0.1.0.jar`; the `tests/` C SocketCAN bridge is test-only harness code.
 - **Embedded JVM SDKs & WCET:** MicroEJ, JamaicaVM, and Liberica MinimalVM (ARM/RISC-V) were assessed architecturally in [`research/phase-5/embedded-java-compatibility-assessment.md`](../../research/phase-5/embedded-java-compatibility-assessment.md) and remain unverified in execution; hardware worst-case execution time (WCET) is unmeasured.
 - **DSDL Subset Constraints:** Unsigned/signed primitives wider than 64 bits (`uint65`+) and constructs listed as unsupported in `tools/dsdl-java-generator/README.md` are explicitly rejected at codegen time. Bounded/variable integer arrays map per the documented Java 8 codegen contract.
@@ -114,21 +114,21 @@ See [`tools/dsdl-java-generator/README.md`](../../tools/dsdl-java-generator/READ
 | SocketCAN `vcan0` Phase 4 Classic CAN Conformance | `0.1.0` (`b3d189b`), Ubuntu `vcan0` | **PASS** — `p4_case_01a`..`p4_case_06` (`9/9`) |
 | SocketCAN `vcan0` Phase 4 CAN FD Conformance | `0.1.0` (`b3d189b`), Ubuntu `vcan0` MTU `72+` | **PASS** — `p4_fd_case_01`..`p4_fd_case_04` (`4/4`) |
 | Hosted GitHub Actions `Java CI` | `0.1.0-rc.1` ([Run `#47988880611`](https://github.com/uvv-01/cyphal-j/actions/runs/47988880611)) & `0.1.0` `e013390` ([Run `#47992362128`](https://github.com/uvv-01/cyphal-j/actions/runs/47992362128)) | **`7/7` jobs PASS** on both runs (JDK 8/17/21, Windows wrapper, Ubuntu + Windows DSDL + Path B CLI, External Consumer JDK 17 & 8) |
-| Signed Central Bundle (`-Prelease`, `-DskipUpload=true`) | `0.1.0` working tree (`pom.xml` with `central-publishing-maven-plugin:0.12.0` + `A31D1390FDCFCA16`) | **PASS** — `central-bundle.zip` (`399080` B, `30` files), `5/5` detached `.asc` signatures verified against `keyserver.ubuntu.com` public key, `20/20` checksums matched |
+| Signed Central Bundle (`-Prelease`, `-DskipUpload=true`) | `0.1.0` working tree (`pom.xml` with `central-publishing-maven-plugin:0.12.0` + `A31D1390FDCFCA16`) | **PASS** — `central-bundle.zip` (`428457` B, `30` files), `5/5` detached `.asc` signatures verified against `keyserver.ubuntu.com` public key, `20/20` checksums matched |
 
 ---
 
 ## 7. Artifact Inventory & SHA-256 Checksums (`0.1.0`)
 
-Verified from the locally signed Central bundle (`target/central-publishing/central-bundle.zip`, `399080` bytes, `30` files total under `io/github/uvv-01/cyphal-j/0.1.0/`) on Ubuntu 24.04 x86_64 / OpenJDK `17.0.21.1+5-LTS` with GPG key `A31D1390FDCFCA16`:
+Verified from the locally signed Central bundle (`target/central-publishing/central-bundle.zip`, `428457` bytes, `30` files total under `io/github/uvv-01/cyphal-j/0.1.0/`) on Ubuntu 24.04 x86_64 / OpenJDK `17.0.21.1+5-LTS` with GPG key `A31D1390FDCFCA16`:
 
 | Artifact | Size (bytes) | Verified SHA-256 (`central-bundle.zip`) |
 | --- | --- | --- |
-| `cyphal-j-0.1.0.pom` | `11983` | `d11295f6d98330b1d154d54ae93ca210eb7600d9b098de5e4d0f60b91d40918b` |
-| `cyphal-j-0.1.0.jar` | `91419` | `4d8c358bfa7967ee5eb4cfbdf6d7853749d301a38c4f959794134051051b7925` |
-| `cyphal-j-0.1.0-sources.jar` | `52104` | `79e958c6d28d530ccc6f1eacb07945cc161424b68a8b89107531291949e76f28` |
+| `cyphal-j-0.1.0.pom` | `11985` | `718581bd24b6adc60eddbf0c1de76ad1dcdb337c6d2d670eb48dd46eae01c989` |
+| `cyphal-j-0.1.0.jar` | `91416` | `4460c0743946c1db54f04f79b18d58c119029d2c8265e3f6af72dc0bb9359b39` |
+| `cyphal-j-0.1.0-sources.jar` | `52101` | `9f681dc1254f84eada450fe60877d44ee4c70e718f01064cbf8329b8cc88b3de` |
 | `cyphal-j-0.1.0-javadoc.jar` | `244932` | `15bfd2d22ef50eaf6795ebd37b61dd104565d7a3c4eb78e224455ebf1f52777a` |
-| `cyphal-j-0.1.0-dsdl-generator.zip` | `22550` | `38212707e622c1781199565d9134aff597cdecdd086303adad77192101c1c58e` |
+| `cyphal-j-0.1.0-dsdl-generator.zip` | `22538` | `a6b65e2a5ea2f5df0a450e3275d51a0508abed3b9a3593ac9b0e6836271898c4` |
 
 *(Note: each artifact above is paired in `central-bundle.zip` with its `833`-byte `.asc` GPG signature and `.md5`/`.sha1`/`.sha256`/`.sha512` checksum files; see [`research/audit/AUD-04-gpg-signing-report.md`](../../research/audit/AUD-04-gpg-signing-report.md). Cross-clone reproducibility for `-dsdl-generator.zip` depends on uniform git checkout POSIX permissions.)*
 
@@ -173,14 +173,14 @@ Pure Java 8 Cyphal/CAN v1.0 protocol core (`java.base`-only, zero runtime depend
 - Verified across OpenJDK/Liberica JDK 8, 17, 21 (`113/113` JUnit tests under `-Pdsdl-codegen`), Python PoC/generator suites (`11/11`, `12/12`), and Ubuntu SocketCAN `vcan0` interoperability vs `OpenCyphal/libcanard v4.0.0` (Classic CAN `6/6` + `9/9`, CAN FD `4/4`).
 
 ### Verification Scope & Deferrals
-Verified for software simulation (`InMemoryCanBus`), desktop/VM JVMs, and Linux SocketCAN `vcan0`. Physical CAN/CAN-FD controllers & transceivers (`Step 3.10` / `Gate D`), native JNI/SNI `CanDriver`, embedded hardware targets, Embedded JVMs (MicroEJ, JamaicaVM, Liberica MinimalVM), and hardware WCET remain deferred.
+Verified for software simulation (`InMemoryCanBus`), desktop/VM JVMs, and Linux SocketCAN `vcan0`. Physical CAN/CAN-FD controllers & transceivers, native JNI/SNI `CanDriver`, embedded hardware targets, Embedded JVMs (MicroEJ, JamaicaVM, Liberica MinimalVM), and hardware WCET remain deferred.
 
 ### Artifacts & Checksums (SHA-256)
-- `cyphal-j-0.1.0.pom`: `d11295f6d98330b1d154d54ae93ca210eb7600d9b098de5e4d0f60b91d40918b`
-- `cyphal-j-0.1.0.jar`: `4d8c358bfa7967ee5eb4cfbdf6d7853749d301a38c4f959794134051051b7925`
-- `cyphal-j-0.1.0-sources.jar`: `79e958c6d28d530ccc6f1eacb07945cc161424b68a8b89107531291949e76f28`
+- `cyphal-j-0.1.0.pom`: `718581bd24b6adc60eddbf0c1de76ad1dcdb337c6d2d670eb48dd46eae01c989`
+- `cyphal-j-0.1.0.jar`: `4460c0743946c1db54f04f79b18d58c119029d2c8265e3f6af72dc0bb9359b39`
+- `cyphal-j-0.1.0-sources.jar`: `9f681dc1254f84eada450fe60877d44ee4c70e718f01064cbf8329b8cc88b3de`
 - `cyphal-j-0.1.0-javadoc.jar`: `15bfd2d22ef50eaf6795ebd37b61dd104565d7a3c4eb78e224455ebf1f52777a`
-- `cyphal-j-0.1.0-dsdl-generator.zip`: `38212707e622c1781199565d9134aff597cdecdd086303adad77192101c1c58e`
+- `cyphal-j-0.1.0-dsdl-generator.zip`: `a6b65e2a5ea2f5df0a450e3275d51a0508abed3b9a3593ac9b0e6836271898c4`
 ```
 
 ### D. Zenodo Archival Checklist (Optional Academic / Citation Archive)
