@@ -3,7 +3,7 @@
 - **Coordinates:** `io.github.uvv-01:cyphal-j:0.1.0`
 - **Packaging:** `jar` (+ `-sources.jar`, `-javadoc.jar`, `-dsdl-generator.zip`)
 - **License:** Apache License, Version 2.0 (`LICENSE`, `THIRD_PARTY_NOTICES.md`)
-- **Base Commit:** `e01339082ce7b6a41637b2ea494725590a6ecc8b` on branch `research/step-3.9-virtual-can` *(plus local uncommitted `AUD-04` publishing/GPG configuration in `pom.xml` and refreshed release documentation pending final release commit)*
+- **Baseline Provenance Commit:** `e01339082ce7b6a41637b2ea494725590a6ecc8b` on branch `research/step-3.9-virtual-can` *(followed by the `0.1.0` documentation, release metadata, and Central Publishing configuration commits on the same branch)*
 - **Status:** Release-prepared & locally signed (`AUD-04` PASS locally; **untagged** and **not yet uploaded/published** to Maven Central)
 
 See [`CHANGELOG.md`](../../CHANGELOG.md) for the chronological changelog entry and [`research/audit/phase-5.5-final-release-readiness.md`](../../research/audit/phase-5.5-final-release-readiness.md) for the independent Phase 5.5 audit closure table.
@@ -114,13 +114,13 @@ See [`tools/dsdl-java-generator/README.md`](../../tools/dsdl-java-generator/READ
 | SocketCAN `vcan0` Phase 4 Classic CAN Conformance | `0.1.0` (`b3d189b`), Ubuntu `vcan0` | **PASS** — `p4_case_01a`..`p4_case_06` (`9/9`) |
 | SocketCAN `vcan0` Phase 4 CAN FD Conformance | `0.1.0` (`b3d189b`), Ubuntu `vcan0` MTU `72+` | **PASS** — `p4_fd_case_01`..`p4_fd_case_04` (`4/4`) |
 | Hosted GitHub Actions `Java CI` | `0.1.0-rc.1` ([Run `#47988880611`](https://github.com/uvv-01/cyphal-j/actions/runs/47988880611)) & `0.1.0` `e013390` ([Run `#47992362128`](https://github.com/uvv-01/cyphal-j/actions/runs/47992362128)) | **`7/7` jobs PASS** on both runs (JDK 8/17/21, Windows wrapper, Ubuntu + Windows DSDL + Path B CLI, External Consumer JDK 17 & 8) |
-| Signed Central Bundle (`-Prelease`, `-DskipUpload=true`) | `0.1.0` working tree (`pom.xml` with `central-publishing-maven-plugin:0.12.0` + `A31D1390FDCFCA16`) | **PASS** — `central-bundle.zip` (`399059` B, `30` files), `5/5` detached `.asc` signatures verified against `keyserver.ubuntu.com` public key, `20/20` checksums matched |
+| Signed Central Bundle (`-Prelease`, `-DskipUpload=true`) | `0.1.0` working tree (`pom.xml` with `central-publishing-maven-plugin:0.12.0` + `A31D1390FDCFCA16`) | **PASS** — `central-bundle.zip` (`30` files; outer ZIP size varies slightly with GPG signing timestamps), `5/5` detached `.asc` signatures verified in an isolated public-key keyring, `20/20` checksums matched |
 
 ---
 
 ## 7. Artifact Inventory & SHA-256 Checksums (`0.1.0`)
 
-Verified from the locally signed Central bundle (`target/central-publishing/central-bundle.zip`, `399059` bytes, `30` files total under `io/github/uvv-01/cyphal-j/0.1.0/`) on Ubuntu 24.04 x86_64 / OpenJDK `17.0.21.1+5-LTS` with GPG key `A31D1390FDCFCA16`:
+Verified from the locally signed Central bundle (`target/central-publishing/central-bundle.zip`, `30` files total under `io/github/uvv-01/cyphal-j/0.1.0/`) on Ubuntu 24.04 x86_64 / OpenJDK `17.0.21.1+5-LTS` with GPG key `A31D1390FDCFCA16`. The outer `central-bundle.zip` staging container size varies slightly across rebuilds because GPG `.asc` signatures embed per-run signing timestamps; all five release artifacts below are byte-identical:
 
 | Artifact | Size (bytes) | Verified SHA-256 (`central-bundle.zip`) |
 | --- | --- | --- |
