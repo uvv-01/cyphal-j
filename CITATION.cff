@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use Cyphal-J in research or software, please cite it using this metadata."
+title: "Cyphal-J"
+version: "0.1.0"
+license: "Apache-2.0"
+repository-code: "https://github.com/uvv-01/cyphal-j"
+type: software
+abstract: >-
+  A pure Java 8 (java.base-only) library implementing Cyphal/CAN v1.0
+  transport functionality, accompanied by a build-time PyDSDL-to-Java
+  code generator.
+authors:
+  - family-names: "Singh"
+    given-names: "Yuvraj"

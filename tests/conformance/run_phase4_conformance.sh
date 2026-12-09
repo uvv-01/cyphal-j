@@ -17,8 +17,8 @@ fi
 IFACE="${VCAN_IFACE:-vcan0}"
 LIBCANARD_DIR="${LIBCANARD_DIR:-$REPO_ROOT/../libcanard}"
 if [ -z "${DSDL_PYTHON:-}" ]; then
-  if [ -x /home/cyphal/tools/dsdl-venv/bin/python ]; then
-    DSDL_PYTHON="/home/cyphal/tools/dsdl-venv/bin/python"
+  if [ -x "$REPO_ROOT/.venv/bin/python" ]; then
+    DSDL_PYTHON="$REPO_ROOT/.venv/bin/python"
   else
     DSDL_PYTHON="$(command -v python3)"
   fi

@@ -5,7 +5,7 @@ Generated Java sources depend only on `java.base` and compile cleanly under `--r
 
 ## Toolchain Lock
 
-Pinned dependencies in `requirements.lock` (verified inside `/home/cyphal/tools/dsdl-venv` on Ubuntu 24.04):
+Pinned dependencies in `requirements.lock` (verified in isolated Python 3.11 and 3.12 virtual environments):
 
 - `pydsdl==1.25.0`
 - `Jinja2==3.1.6`
@@ -54,5 +54,7 @@ Each `--dsdl` directory must contain one or more DSDL root-namespace subdirector
 ## Verification
 
 ```bash
-/home/cyphal/tools/dsdl-venv/bin/python -m unittest discover -s tests -p "test_*.py" -v
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.lock
+.venv/bin/python -m unittest discover -s tests -p "test_*.py" -v
 ```
