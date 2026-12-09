@@ -3,8 +3,8 @@
 - **Coordinates:** `io.github.uvv-01:cyphal-j:0.1.0`
 - **Packaging:** `jar` (+ `-sources.jar`, `-javadoc.jar`, `-dsdl-generator.zip`)
 - **License:** Apache License, Version 2.0 (`LICENSE`, `THIRD_PARTY_NOTICES.md`)
-- **Prepared Version Commit:** `b3d189bb139b54a8ee670e075467183f622f8116` on branch `research/step-3.9-virtual-can`
-- **Status:** Release-prepared (**untagged**; Maven Central deployment and `v0.1.0` tag require maintainer sign-off and `AUD-04` Central Portal / GPG credentials)
+- **Base Commit:** `e01339082ce7b6a41637b2ea494725590a6ecc8b` on branch `research/step-3.9-virtual-can` *(plus local uncommitted `AUD-04` publishing/GPG configuration in `pom.xml` and refreshed release documentation pending final release commit)*
+- **Status:** Release-prepared & locally signed (`AUD-04` PASS locally; **untagged** and **not yet uploaded/published** to Maven Central)
 
 See [`CHANGELOG.md`](../../CHANGELOG.md) for the chronological changelog entry and [`research/audit/phase-5.5-final-release-readiness.md`](../../research/audit/phase-5.5-final-release-readiness.md) for the independent Phase 5.5 audit closure table.
 
@@ -68,7 +68,7 @@ python3 target/dsdl-generator/generate.py \
 Install from `tools/dsdl-java-generator` (or the unpacked `:dsdl-generator` directory containing `pyproject.toml`, which requires `setuptools>=68` when building from source) into a virtual environment:
 
 ```bash
-python3 -m pip install ./tools/dsdl-java-generato
+python3 -m pip install ./tools/dsdl-java-generator
 cyphal-j-dsdl-gen --dsdl src/main/dsdl --out target/generated-sources/dsdl
 ```
 
@@ -113,20 +113,24 @@ See [`tools/dsdl-java-generator/README.md`](../../tools/dsdl-java-generator/READ
 | SocketCAN `vcan0` Step 3.9 Interop (`libcanard v4.0.0`) | `0.1.0` (`b3d189b`), Ubuntu `vcan0` | **PASS** — `Cases A–F` (`6/6`) |
 | SocketCAN `vcan0` Phase 4 Classic CAN Conformance | `0.1.0` (`b3d189b`), Ubuntu `vcan0` | **PASS** — `p4_case_01a`..`p4_case_06` (`9/9`) |
 | SocketCAN `vcan0` Phase 4 CAN FD Conformance | `0.1.0` (`b3d189b`), Ubuntu `vcan0` MTU `72+` | **PASS** — `p4_fd_case_01`..`p4_fd_case_04` (`4/4`) |
-| Hosted GitHub Actions `Java CI` | `0.1.0-rc.1` ([Run `#47988880611`](https://github.com/uvv-01/cyphal-j/actions/runs/47988880611)); plus final `0.1.0` push run | **`7/7` jobs PASS** on `a9f5eb8` (JDK 8/17/21, Windows wrapper, Ubuntu + Windows DSDL + Path B CLI, External Consumer JDK 17 & 8); final `0.1.0` branch push verified on GitHub Actions |
+| Hosted GitHub Actions `Java CI` | `0.1.0-rc.1` ([Run `#47988880611`](https://github.com/uvv-01/cyphal-j/actions/runs/47988880611)) & `0.1.0` `e013390` ([Run `#47992362128`](https://github.com/uvv-01/cyphal-j/actions/runs/47992362128)) | **`7/7` jobs PASS** on both runs (JDK 8/17/21, Windows wrapper, Ubuntu + Windows DSDL + Path B CLI, External Consumer JDK 17 & 8) |
+| Signed Central Bundle (`-Prelease`, `-DskipUpload=true`) | `0.1.0` working tree (`pom.xml` with `central-publishing-maven-plugin:0.12.0` + `A31D1390FDCFCA16`) | **PASS** — `central-bundle.zip` (`399080` B, `30` files), `5/5` detached `.asc` signatures verified against `keyserver.ubuntu.com` public key, `20/20` checksums matched |
 
 ---
 
 ## 7. Artifact Inventory & SHA-256 Checksums (`0.1.0`)
 
-Verified on `b3d189bb139b54a8ee670e075467183f622f8116` across two independent clean clones (`/tmp/p55-010-r1`, `/tmp/p55-010-r2`) on Ubuntu 24.04 x86_64 / OpenJDK `17.0.21.1+5-LTS`:
+Verified from the locally signed Central bundle (`target/central-publishing/central-bundle.zip`, `399080` bytes, `30` files total under `io/github/uvv-01/cyphal-j/0.1.0/`) on Ubuntu 24.04 x86_64 / OpenJDK `17.0.21.1+5-LTS` with GPG key `A31D1390FDCFCA16`:
 
-| Artifact | Size (bytes) | SHA-256 |
+| Artifact | Size (bytes) | Verified SHA-256 (`central-bundle.zip`) |
 | --- | --- | --- |
-| `cyphal-j-0.1.0.jar` | `91243` | `b82f7f8047574bd7163622801dc6f285cdfc2d079709a440223c974d950c48bb` |
-| `cyphal-j-0.1.0-sources.jar` | `51928` | `a382a946c2256443ca0ca07f8dc0f1d873ccee1a81487e8ec9d7846ed1938e9c` |
+| `cyphal-j-0.1.0.pom` | `11983` | `d11295f6d98330b1d154d54ae93ca210eb7600d9b098de5e4d0f60b91d40918b` |
+| `cyphal-j-0.1.0.jar` | `91419` | `4d8c358bfa7967ee5eb4cfbdf6d7853749d301a38c4f959794134051051b7925` |
+| `cyphal-j-0.1.0-sources.jar` | `52104` | `79e958c6d28d530ccc6f1eacb07945cc161424b68a8b89107531291949e76f28` |
 | `cyphal-j-0.1.0-javadoc.jar` | `244932` | `15bfd2d22ef50eaf6795ebd37b61dd104565d7a3c4eb78e224455ebf1f52777a` |
-| `cyphal-j-0.1.0-dsdl-generator.zip` | `22550` | `248bd0c684a1c3b0fbe0eea62b752033790b2665b039da70fd12837a80c75232` |
+| `cyphal-j-0.1.0-dsdl-generator.zip` | `22550` | `38212707e622c1781199565d9134aff597cdecdd086303adad77192101c1c58e` |
+
+*(Note: each artifact above is paired in `central-bundle.zip` with its `833`-byte `.asc` GPG signature and `.md5`/`.sha1`/`.sha256`/`.sha512` checksum files; see [`research/audit/AUD-04-gpg-signing-report.md`](../../research/audit/AUD-04-gpg-signing-report.md). Cross-clone reproducibility for `-dsdl-generator.zip` depends on uniform git checkout POSIX permissions.)*
 
 `cyphal-j-0.1.0-dsdl-generator.zip` contents (10 files): `LICENSE`, `THIRD_PARTY_NOTICES.md`, `README.md`, `__init__.py`, `generate.py`, `pyproject.toml`, `requirements.in`, `requirements.lock`, `templates/structure.java.j2`, `templates/union.java.j2`.
 
@@ -145,14 +149,14 @@ git push origin v0.1.0
 
 ### B. Maven Central Deployment Checklist (`AUD-04` Gate)
 
-1. [ ] Sign in to [Sonatype Central Portal](https://central.sonatype.com/) as maintainer (`uvv-01`) and confirm namespace `io.github.uvv-01` is **Verified**.
-2. [ ] Generate/locate maintainer GPG key pair, export public key to `keys.openpgp.org` / `keyserver.ubuntu.com`, and verify local signing works:
+1. [x] Sign in to [Sonatype Central Portal](https://central.sonatype.com/) as maintainer (`uvv-01`) and verify namespace `io.github.uvv-01` (maintainer-confirmed; token `cyphal-j-release` configured in encrypted `~/.m2/settings.xml`).
+2. [x] Generate/locate maintainer GPG key pair (`A31D1390FDCFCA16`), distribute public key (`keyserver.ubuntu.com` verified), and confirm local signing works:
    ```bash
    ./mvnw --batch-mode --no-transfer-progress clean verify -Prelease
    ```
-3. [ ] Confirm `.asc` signatures and MD5/SHA-1/SHA-256/SHA-512 checksums exist for `cyphal-j-0.1.0.pom`, `cyphal-j-0.1.0.jar`, `-sources.jar`, `-javadoc.jar`, and `-dsdl-generator.zip`.
-4. [ ] Package a Central Portal deployment bundle (e.g., `central-publishing-maven-plugin` or manual `io/github/uvv-01/cyphal-j/0.1.0/` ZIP upload with Central Portal token credentials in `~/.m2/settings.xml`).
-5. [ ] Validate bundle in Central Portal **Validated** state, publish, and verify `io.github.uvv-01:cyphal-j:0.1.0` resolves cleanly from `https://repo1.maven.org/maven2/`.
+3. [x] Confirm `.asc` signatures and MD5/SHA-1/SHA-256/SHA-512 checksums exist and verify for `cyphal-j-0.1.0.pom`, `cyphal-j-0.1.0.jar`, `-sources.jar`, `-javadoc.jar`, and `-dsdl-generator.zip`.
+4. [x] Stage and validate local Central Portal deployment bundle (`central-publishing-maven-plugin:0.12.0` with `skipUpload=true` -> `target/central-publishing/central-bundle.zip`).
+5. [ ] Commit final `pom.xml` / doc updates, set `<scm><tag>v0.1.0</tag>` if desired, run `./mvnw --batch-mode --no-transfer-progress clean deploy -Prelease` (`autoPublish=false`), inspect deployment in Central Portal **Validated** state, publish, and confirm resolution from `https://repo1.maven.org/maven2/`.
 6. [ ] Update `examples/external-consumer/` / `docs/development/EXTERNAL-CONSUMER.md` if desired once Maven Central artifacts are live.
 
 ### C. GitHub Release Description (Draft)
@@ -172,10 +176,11 @@ Pure Java 8 Cyphal/CAN v1.0 protocol core (`java.base`-only, zero runtime depend
 Verified for software simulation (`InMemoryCanBus`), desktop/VM JVMs, and Linux SocketCAN `vcan0`. Physical CAN/CAN-FD controllers & transceivers (`Step 3.10` / `Gate D`), native JNI/SNI `CanDriver`, embedded hardware targets, Embedded JVMs (MicroEJ, JamaicaVM, Liberica MinimalVM), and hardware WCET remain deferred.
 
 ### Artifacts & Checksums (SHA-256)
-- `cyphal-j-0.1.0.jar`: `b82f7f8047574bd7163622801dc6f285cdfc2d079709a440223c974d950c48bb`
-- `cyphal-j-0.1.0-sources.jar`: `a382a946c2256443ca0ca07f8dc0f1d873ccee1a81487e8ec9d7846ed1938e9c`
+- `cyphal-j-0.1.0.pom`: `d11295f6d98330b1d154d54ae93ca210eb7600d9b098de5e4d0f60b91d40918b`
+- `cyphal-j-0.1.0.jar`: `4d8c358bfa7967ee5eb4cfbdf6d7853749d301a38c4f959794134051051b7925`
+- `cyphal-j-0.1.0-sources.jar`: `79e958c6d28d530ccc6f1eacb07945cc161424b68a8b89107531291949e76f28`
 - `cyphal-j-0.1.0-javadoc.jar`: `15bfd2d22ef50eaf6795ebd37b61dd104565d7a3c4eb78e224455ebf1f52777a`
-- `cyphal-j-0.1.0-dsdl-generator.zip`: `248bd0c684a1c3b0fbe0eea62b752033790b2665b039da70fd12837a80c75232`
+- `cyphal-j-0.1.0-dsdl-generator.zip`: `38212707e622c1781199565d9134aff597cdecdd086303adad77192101c1c58e`
 ```
 
 ### D. Zenodo Archival Checklist (Optional Academic / Citation Archive)

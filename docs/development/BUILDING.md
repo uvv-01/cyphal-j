@@ -47,7 +47,14 @@ On Windows PowerShell:
 - **Same-toolchain clean-build reproducibility:** Verified by building two independent clean clones of the same commit on Ubuntu 24.04 x86_64 with identical JDK/Maven/Python toolchains and comparing artifact SHA-256 hashes (see `research/audit/phase-5.5-final-release-readiness.md`).
 - **Cross-OS / cross-JDK caveats:** Byte-for-byte identity across different operating systems or different major/vendor JDK builds (e.g., Windows vs Ubuntu Javadoc HTML or compiler builds) is **not** claimed without matching cross-host SHA-256 measurements.
 
-Optional GPG signing for future releases is isolated in `-Prelease` (`maven-gpg-plugin`) and is not active by default. Publishing to Maven Central additionally requires maintainer verification of namespace `io.github.uvv-01` in Sonatype Central Portal.
+Release signing (`maven-gpg-plugin:3.2.7` in `-Prelease`) and Sonatype Central Portal staging (`central-publishing-maven-plugin:0.12.0`, `autoPublish=false`) are inactive during normal builds. To verify a signed deployment bundle locally without uploading:
+
+```sh
+./mvnw --batch-mode --no-transfer-progress clean verify -Prelease \
+  org.sonatype.central:central-publishing-maven-plugin:0.12.0:publish -DskipUpload=true
+```
+
+Publishing to Maven Central requires maintainer ownership of namespace `io.github.uvv-01` (`central` server credentials in `~/.m2/settings.xml`) and an unlocked GPG signing key.
 
 ## CI & Deferred Verification
 
