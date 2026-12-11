@@ -8,7 +8,7 @@ This guide explains how to consume `io.github.uvv-01:cyphal-j` from an independe
 - **Maven 3.9.6+**
 - **Python >= 3.9** with build-time DSDL dependencies installed from `requirements.lock` (`pydsdl==1.25.0`, `Jinja2==3.1.6`)
 
-Until `0.1.0` is published to Maven Central by the maintainer, populate your local Maven repository from a Cyphal-J `0.1.0` source checkout:
+`io.github.uvv-01:cyphal-j:0.1.0` is published on Maven Central. To test unreleased local source changes against an isolated Maven repository instead, install from a source checkout first:
 
 ```bash
 ./mvnw --batch-mode --no-transfer-progress install -DskipTests

@@ -3,8 +3,8 @@
 - **Coordinates:** `io.github.uvv-01:cyphal-j:0.1.0`
 - **Packaging:** `jar` (+ `-sources.jar`, `-javadoc.jar`, `-dsdl-generator.zip`)
 - **License:** Apache License, Version 2.0 (`LICENSE`, `THIRD_PARTY_NOTICES.md`)
-- **Baseline Provenance Commit:** `e01339082ce7b6a41637b2ea494725590a6ecc8b` on branch `research/step-3.9-virtual-can` *(followed by the `0.1.0` documentation, release metadata, and Central Publishing configuration commits on the same branch)*
-- **Status:** Release-prepared & locally signed (`AUD-04` PASS locally; **untagged** and **not yet uploaded/published** to Maven Central)
+- **Release Tag & Commit:** [`v0.1.0`](https://github.com/uvv-01/cyphal-j/tree/v0.1.0) at commit `006aa17f2ccb3913b88796a64378bc4fde373331` on branch `research/step-3.9-virtual-can` *(provenance baseline `e01339082ce7b6a41637b2ea494725590a6ecc8b`)*
+- **Status:** **Published to Maven Central** ([`central.sonatype.com/artifact/io.github.uvv-01/cyphal-j`](https://central.sonatype.com/artifact/io.github.uvv-01/cyphal-j), deployment `4bec9c98-948f-4fa7-a7f5-bf6291e2cc19`); immutable tag `v0.1.0` retains the pre-publication checklist snapshot
 
 See [`CHANGELOG.md`](../../CHANGELOG.md) for the chronological changelog entry and [`research/audit/phase-5.5-final-release-readiness.md`](../../research/audit/phase-5.5-final-release-readiness.md) for the independent Phase 5.5 audit closure table.
 
@@ -23,10 +23,7 @@ Cyphal-J `0.1.0` is the first public-candidate release of a pure Java 8 Cyphal/C
 
 ## 2. Installation & Maven Dependency
 
-### Maven Central (Post-Maintainer Publish)
-
-> [!NOTE]
-> `io.github.uvv-01:cyphal-j:0.1.0` is **not yet published to Maven Central** (see Section 8, `AUD-04`). Until published, install to your local `~/.m2` repository from source first.
+### Maven Central
 
 ```xml
 <dependency>
@@ -36,7 +33,7 @@ Cyphal-J `0.1.0` is the first public-candidate release of a pure Java 8 Cyphal/C
 </dependency>
 ```
 
-### Installing Locally from Source (Pre-Central Publish)
+### Installing Locally from Source (Optional)
 
 Requires **JDK 17+** (for the build toolchain; outputs Java 8 classfiles) and Maven wrapper / **Maven 3.9.6+**:
 
@@ -156,7 +153,7 @@ git push origin v0.1.0
    ```
 3. [x] Confirm `.asc` signatures and MD5/SHA-1/SHA-256/SHA-512 checksums exist and verify for `cyphal-j-0.1.0.pom`, `cyphal-j-0.1.0.jar`, `-sources.jar`, `-javadoc.jar`, and `-dsdl-generator.zip`.
 4. [x] Stage and validate local Central Portal deployment bundle (`central-publishing-maven-plugin:0.12.0` with `skipUpload=true` -> `target/central-publishing/central-bundle.zip`).
-5. [ ] Commit final `pom.xml` / doc updates, set `<scm><tag>v0.1.0</tag>` if desired, run `./mvnw --batch-mode --no-transfer-progress clean deploy -Prelease` (`autoPublish=false`), inspect deployment in Central Portal **Validated** state, publish, and confirm resolution from `https://repo1.maven.org/maven2/`.
+5. [x] Committed final `pom.xml` (`<scm><tag>v0.1.0</tag>`) and doc updates, created signed tag `v0.1.0` (`006aa17`), uploaded bundle via `./mvnw --batch-mode --no-transfer-progress clean deploy -Prelease` (`autoPublish=false`, deployment `4bec9c98-948f-4fa7-a7f5-bf6291e2cc19`), published in Central Portal, and confirmed resolution from `https://repo1.maven.org/maven2/`.
 6. [ ] Update `examples/external-consumer/` / `docs/development/EXTERNAL-CONSUMER.md` if desired once Maven Central artifacts are live.
 
 ### C. GitHub Release Description (Draft)

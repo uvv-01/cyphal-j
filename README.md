@@ -7,7 +7,7 @@
 - **Target Specification:** Cyphal/CAN v1.0 (Classic CAN 8-byte MTU and CAN FD 64-byte MTU)
 - **Java Runtime Baseline:** Java 8+ bytecode (`--release 8`, major version `52`), depending exclusively on `java.base`
 - **External Runtime Dependencies:** None
-- **Artifact Coordinates:** `io.github.uvv-01:cyphal-j:0.1.0` *(release package and local GPG-signed bundle verified; **not yet published to Maven Central**)*
+- **Artifact Coordinates:** [`io.github.uvv-01:cyphal-j:0.1.0`](https://central.sonatype.com/artifact/io.github.uvv-01/cyphal-j) *(published on Maven Central from signed tag [`v0.1.0`](https://github.com/uvv-01/cyphal-j/tree/v0.1.0); GitHub Release and public repository transition managed separately)*
 
 ---
 
@@ -93,20 +93,7 @@ Every status below reflects direct inspection of `src/main/java/`, `tools/dsdl-j
 
 ## 5. Installation and Quick Start
 
-> [!IMPORTANT]
-> `io.github.uvv-01:cyphal-j:0.1.0` is prepared locally (with GPG signing and bundle verification recorded in [`docs/release/RELEASE-0.1.0.md`](docs/release/RELEASE-0.1.0.md)), **but is not yet published to Maven Central or tagged as a GitHub Release**. To use it from another Maven project today, install it into your local Maven repository (`~/.m2`) first.
-
-### Step 1: Install Locally From Source
-
-Building requires **JDK 17+** (enforced by `maven-enforcer-plugin`) while compiling portable **Java 8** (`--release 8`) artifacts:
-
-```bash
-git clone https://github.com/uvv-01/cyphal-j.git
-cd cyphal-j
-./mvnw --batch-mode --no-transfer-progress install -DskipTests
-```
-
-### Step 2: Declare Dependency in Your Project
+### Step 1: Declare Dependency in Your Project (Maven Central)
 
 ```xml
 <dependency>
@@ -114,6 +101,16 @@ cd cyphal-j
     <artifactId>cyphal-j</artifactId>
     <version>0.1.0</version>
 </dependency>
+```
+
+### Step 2: Optional Local Source Installation
+
+If you want to build or test local modifications before using them from another Maven project (requires **JDK 17+** for Maven execution while compiling **Java 8** `--release 8` bytecode):
+
+```bash
+git clone https://github.com/uvv-01/cyphal-j.git
+cd cyphal-j
+./mvnw --batch-mode --no-transfer-progress install -DskipTests
 ```
 
 ### Step 3: Runnable Two-Node Quick Start (`InMemoryCanBus`)
