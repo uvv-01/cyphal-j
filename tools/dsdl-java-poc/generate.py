@@ -75,6 +75,8 @@ class Field:
     composite_variable_size: bool = False
     composite_is_delimited: bool = False
     composite_has_serialized_size_method: bool = False
+    is_boolean: bool = False
+    java_type: str = "long"
     pascal_name: str = ""
     enum_name: str = ""
 
@@ -97,7 +99,7 @@ class Type:
     extent_bytes: Optional[int] = None
 
 
-def _describe_integer_field(
+def _describe_primitive_field(
     dsdl_type: pydsdl.CompositeType,
     field_name: str,
     data_type: pydsdl.SerializableType,
@@ -105,10 +107,28 @@ def _describe_integer_field(
     max_length: Optional[int] = None,
     length_bit_length: Optional[int] = None,
 ) -> Field:
+    is_array = array_length is not None or max_length is not None
+    if isinstance(data_type, pydsdl.BooleanType):
+        if data_type.alignment_requirement != 1 or data_type.bit_length != 1:
+            raise ValueError(
+                f"Unsupported boolean field layout for {dsdl_type.full_name}.{field_name}: {data_type}"
+            )
+        return Field(
+            name=field_name,
+            bit_length=1,
+            signed=False,
+            minimum=None,
+            maximum=None,
+            array_length=array_length,
+            max_length=max_length,
+            length_bit_length=length_bit_length,
+            is_boolean=True,
+            java_type="boolean[]" if is_array else "boolean",
+        )
     if not isinstance(data_type, (pydsdl.SignedIntegerType, pydsdl.UnsignedIntegerType)):
-        kind = "array element" if (array_length is not None or max_length is not None) else "field"
+        kind = "array element" if is_array else "field"
         raise ValueError(
-            f"Only fixed-width integer {kind}s are supported in this PoC: "
+            f"Only fixed-width integer or boolean {kind}s are supported in this PoC: "
             f"{dsdl_type.full_name}.{field_name} ({data_type})"
         )
     if data_type.alignment_requirement != 1:
@@ -130,6 +150,8 @@ def _describe_integer_field(
         array_length=array_length,
         max_length=max_length,
         length_bit_length=length_bit_length,
+        is_boolean=False,
+        java_type="long[]" if is_array else "long",
     )
 
 
@@ -157,7 +179,7 @@ def _describe_field(
                 f"Fixed-length array capacity out of supported Java bounds: "
                 f"{parent_type.full_name}.{attribute.name} ({data_type.capacity})"
             )
-        return _describe_integer_field(
+        return _describe_primitive_field(
             parent_type,
             attribute.name,
             data_type.element_type,
@@ -184,7 +206,7 @@ def _describe_field(
                 f"Unsupported variable-length array prefix type: "
                 f"{parent_type.full_name}.{attribute.name} ({length_field})"
             )
-        return _describe_integer_field(
+        return _describe_primitive_field(
             parent_type,
             attribute.name,
             data_type.element_type,
@@ -223,8 +245,9 @@ def _describe_field(
             composite_variable_size=comp_var,
             composite_is_delimited=nested.is_delimited,
             composite_has_serialized_size_method=nested.has_variable_fields,
+            java_type=_java_type_ref(parent_package, nested.package_name, nested.type_name),
         )
-    return _describe_integer_field(parent_type, attribute.name, data_type)
+    return _describe_primitive_field(parent_type, attribute.name, data_type)
 
 
 def _compute_bit_bounds(fields: list[Field]) -> tuple[int, int]:

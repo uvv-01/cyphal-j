@@ -200,7 +200,8 @@ class CyphalServiceRequestResponseTest {
         AtomicLong now = new AtomicLong(0);
         TestDriver driver = new TestDriver(-1);
         CyphalMessageNode node = new CyphalMessageNode(driver, SERVER, CanFrame.Format.CLASSIC,
-                now::get, new CyphalMessageNodeLimits(5, 5, 4, 4, 16, 100, 4));
+                now::get, limitsBuilder(5, 5, 4, 4, 16, 100, 4).build());
+        node.registerService(SERVICE, req -> new byte[0]);
         List<CanFrame> partial = request(CLIENT, SERVER, SERVICE, 2, 0, sequence(30));
         driver.enqueue(partial.get(0)); node.poll();
         assertEquals(1, node.getStatistics().getInFlightTransfers());
@@ -210,22 +211,28 @@ class CyphalServiceRequestResponseTest {
         List<CanFrame> badToggle = new ArrayList<CanFrame>(request(CLIENT, SERVER, SERVICE, 2, 1, sequence(30)));
         CanFrame second = badToggle.get(1); byte[] secondData = second.getData(); secondData[secondData.length - 1] ^= 0x20;
         badToggle.set(1, new CanFrame(second.getIdentifier(), true, second.getFormat(), secondData, -1));
-        for (CanFrame f : badToggle) driver.enqueue(f);
+        driver.enqueue(badToggle.get(0));
+        driver.enqueue(badToggle.get(1));
         node.pollAvailable();
-        assertEquals(4, node.getStatistics().getServiceMalformedFrames());
+        assertEquals(1, node.getStatistics().getInFlightTransfers());
+        assertEquals(1, node.getStatistics().getServiceMalformedFrames());
+        for (int i = 2; i < badToggle.size(); i++) driver.enqueue(badToggle.get(i));
+        node.pollAvailable();
+        assertEquals(0, node.getStatistics().getInFlightTransfers());
+        assertEquals(3, node.getStatistics().getServiceMalformedFrames());
         List<CanFrame> corrupt = new ArrayList<CanFrame>(request(CLIENT, SERVER, SERVICE, 2, 2, sequence(30)));
         CanFrame last = corrupt.get(corrupt.size() - 1); byte[] bytes = last.getData(); bytes[0] ^= 1;
         corrupt.set(corrupt.size() - 1, new CanFrame(last.getIdentifier(), true, last.getFormat(), bytes, -1));
         for (CanFrame f : corrupt) driver.enqueue(f);
         node.pollAvailable();
-        assertEquals(5, node.getStatistics().getServiceMalformedFrames());
+        assertEquals(4, node.getStatistics().getServiceMalformedFrames());
     }
 
     @Test
     void concurrentCallsAllocateUniqueIdsAndPendingCapacityIsBounded() throws Exception {
         TestDriver driver = new TestDriver(-1);
         CyphalMessageNode node = new CyphalMessageNode(driver, CLIENT, CanFrame.Format.CLASSIC,
-                System::nanoTime, new CyphalMessageNodeLimits(100, 100, 16, 16, 64, 4096, 8));
+                System::nanoTime, limitsBuilder(100, 100, 16, 16, 64, 4096, 8).build());
         ExecutorService pool = Executors.newFixedThreadPool(8);
         CountDownLatch ready = new CountDownLatch(8), start = new CountDownLatch(1);
         List<ServiceCall> calls = java.util.Collections.synchronizedList(new ArrayList<ServiceCall>());
@@ -248,7 +255,7 @@ class CyphalServiceRequestResponseTest {
     void invalidArgumentsRegistrationLifecycleAndServiceSessionEvictionAreExplicit() {
         TestDriver driver = new TestDriver(-1);
         CyphalMessageNode node = new CyphalMessageNode(driver, SERVER, CanFrame.Format.CLASSIC,
-                System::nanoTime, new CyphalMessageNodeLimits(10, 1_000_000_000L, 1, 2, 8, 100, 2));
+                System::nanoTime, limitsBuilder(10, 1_000_000_000L, 1, 2, 8, 100, 2).build());
         assertThrows(IllegalArgumentException.class, () -> node.callService(SERVER, SERVICE, 1, new byte[0], 10));
         assertThrows(IllegalArgumentException.class, () -> node.callService(CLIENT, 512, 1, new byte[0], 10));
         assertThrows(IllegalArgumentException.class, () -> node.callService(CLIENT, SERVICE, 8, new byte[0], 10));
@@ -315,7 +322,7 @@ class CyphalServiceRequestResponseTest {
         AtomicLong now = new AtomicLong(0);
         TestDriver driver = new TestDriver(-1);
         CyphalMessageNode server = new CyphalMessageNode(driver, SERVER, CanFrame.Format.CLASSIC,
-                now::get, new CyphalMessageNodeLimits(10, 50, 16, 16, 64, 4096, 16));
+                now::get, limitsBuilder(10, 50, 16, 16, 64, 4096, 16).build());
         List<Integer> seen = new ArrayList<Integer>();
         server.registerService(SERVICE, request -> {
             seen.add(request.getTransferId());
@@ -345,7 +352,7 @@ class CyphalServiceRequestResponseTest {
     void multiFrameLimitOneAndDuplicateMultiFrameStartAreRejectedWithoutEvicting() {
         TestDriver limitDriver = new TestDriver(-1);
         CyphalMessageNode limited = new CyphalMessageNode(limitDriver, SERVER, CanFrame.Format.CLASSIC,
-                System::nanoTime, new CyphalMessageNodeLimits(100, 100, 8, 8, 1, 4096, 8));
+                System::nanoTime, limitsBuilder(100, 100, 8, 8, 1, 4096, 8).build());
         limitDriver.enqueue(request(CLIENT, SERVER, SERVICE, 3, 0, sequence(30)).get(0));
         int respId = CyphalCanId.service(3, SERVICE, SERVER, CLIENT, CyphalCanId.ServiceRole.RESPONSE).toCanIdentifier();
         limitDriver.enqueue(CanTransferCodec.encode(respId, CanFrame.Format.CLASSIC, sequence(30), 0).get(0));
@@ -357,7 +364,7 @@ class CyphalServiceRequestResponseTest {
         TestDriver dedupDriver = new TestDriver(-1);
         AtomicLong now = new AtomicLong(10);
         CyphalMessageNode server = new CyphalMessageNode(dedupDriver, SERVER, CanFrame.Format.CLASSIC,
-                now::get, new CyphalMessageNodeLimits(100, 100, 8, 1, 16, 4096, 8));
+                now::get, limitsBuilder(100, 100, 8, 1, 16, 4096, 8).build());
         List<Integer> seen = new ArrayList<Integer>();
         server.registerService(SERVICE, request -> {
             seen.add(request.getClientNodeId());
@@ -389,7 +396,7 @@ class CyphalServiceRequestResponseTest {
         AtomicLong now = new AtomicLong(0);
         TestDriver driver = new TestDriver(-1);
         CyphalMessageNode node = new CyphalMessageNode(driver, SERVER, CanFrame.Format.CLASSIC,
-                now::get, new CyphalMessageNodeLimits(100, 100, 8, 1, 16, 4096, 8));
+                now::get, limitsBuilder(100, 100, 8, 1, 16, 4096, 8).build());
         List<CyphalMessage> messages = new ArrayList<CyphalMessage>();
         List<ServiceRequest> requests = new ArrayList<ServiceRequest>();
         node.subscribe(123, messages::add);
@@ -448,11 +455,20 @@ class CyphalServiceRequestResponseTest {
         byte[] toggleBytes = badToggle.get(1).getData();
         toggleBytes[toggleBytes.length - 1] ^= 0x20;
         badToggle.set(1, new CanFrame(respId, true, CanFrame.Format.CLASSIC, toggleBytes, -1));
-        for (CanFrame f : badToggle) driver.enqueue(f);
+        driver.enqueue(badToggle.get(0));
+        driver.enqueue(badToggle.get(1));
         client.pollAvailable();
-        assertEquals(0, client.getStatistics().getActiveReceiveSessions());
-        assertEquals(0, client.getStatistics().getInFlightTransfers());
+        // Stray wrong-toggle continuation does not destroy the active response assembly;
+        // valid subsequent frame or timeout cleans it up cleanly.
+        assertEquals(1, client.getStatistics().getInFlightTransfers());
         assertFalse(pending.getResponse().isDone());
+        now.addAndGet(101);
+        client.poll();
+        assertEquals(0, client.getStatistics().getInFlightTransfers());
+        assertEquals(0, client.getStatistics().getActiveReceiveSessions());
+        assertTrue(pending.getResponse().isDone());
+        pending = client.callService(SERVER, SERVICE, 2, new byte[] {3}, 100);
+        respId = CyphalCanId.service(2, SERVICE, CLIENT, SERVER, CyphalCanId.ServiceRole.RESPONSE).toCanIdentifier();
 
         List<CanFrame> badCrc = new ArrayList<CanFrame>(
                 CanTransferCodec.encode(respId, CanFrame.Format.CLASSIC, sequence(25), pending.getTransferId()));
@@ -470,12 +486,12 @@ class CyphalServiceRequestResponseTest {
         driver.enqueue(CanTransferCodec.encode(respId, CanFrame.Format.CLASSIC, sequence(25), pending.getTransferId()).get(0));
         client.pollAvailable();
         assertEquals(1, client.getStatistics().getInFlightTransfers());
-        now.set(101);
+        now.set(202);
         client.poll();
         assertEquals(0, client.getStatistics().getInFlightTransfers());
         assertEquals(0, client.getStatistics().getActiveReceiveSessions());
-        assertEquals(1, client.getStatistics().getTimedOutTransfers());
-        assertEquals(1, client.getStatistics().getServiceTimedOut());
+        assertEquals(2, client.getStatistics().getTimedOutTransfers());
+        assertEquals(2, client.getStatistics().getServiceTimedOut());
     }
 
     @Test
@@ -483,7 +499,7 @@ class CyphalServiceRequestResponseTest {
         AtomicLong now = new AtomicLong(0);
         TestDriver driver = new TestDriver(-1);
         CyphalMessageNode oneSessionClient = new CyphalMessageNode(driver, CLIENT, CanFrame.Format.CLASSIC,
-                now::get, new CyphalMessageNodeLimits(100, 100, 8, 8, 2, 16, 1, 1));
+                now::get, limitsBuilder(100, 100, 8, 8, 2, 16, 1).maximumServiceSessions(1).maximumMessageTxSessions(1).build());
         // Frame-limit failure on new session must not consume the single maximumServiceSessions slot.
         assertThrows(IllegalArgumentException.class,
                 () -> oneSessionClient.callService(SERVER, SERVICE, 3, sequence(16), 100));
@@ -492,7 +508,7 @@ class CyphalServiceRequestResponseTest {
         assertTrue(validAfterError.cancel());
 
         CyphalMessageNode client = new CyphalMessageNode(driver, CLIENT, CanFrame.Format.CLASSIC,
-                now::get, new CyphalMessageNodeLimits(100, 100, 8, 8, 2, 16, 2, 1));
+                now::get, limitsBuilder(100, 100, 8, 8, 2, 16, 1).maximumServiceSessions(2).maximumMessageTxSessions(2).build());
 
         ServiceCall active = client.callService(SERVER, SERVICE, 3, new byte[] {1}, 100);
         assertEquals(ServiceCall.Status.ACCEPTED, active.getStatus());
@@ -556,7 +572,7 @@ class CyphalServiceRequestResponseTest {
             @Override public CanDriverCapabilities getCapabilities() { return CanDriverCapabilities.classicCan(4096); }
         };
         CyphalMessageNode node = new CyphalMessageNode(hookDriver, CLIENT, CanFrame.Format.CLASSIC,
-                now::get, new CyphalMessageNodeLimits(100, 100, 8, 8, 16, 4096, 8));
+                now::get, limitsBuilder(100, 100, 8, 8, 16, 4096, 8).build());
         holder[0] = node;
 
         // With timeoutNanos == 0 and poll() running during driver.send(), pending must not time out before send completes.
@@ -619,14 +635,18 @@ class CyphalServiceRequestResponseTest {
         AtomicLong now = new AtomicLong(0);
         TestDriver driver = new TestDriver(-1);
         CyphalMessageNode server = new CyphalMessageNode(driver, SERVER, CanFrame.Format.FD,
-                now::get, new CyphalMessageNodeLimits(10, 10, 8, 8, 16, 60, 8));
+                now::get, limitsBuilder(10, 10, 8, 8, 16, 60, 8).build());
         List<Integer> acceptedTids = new ArrayList<Integer>();
         final int[] mode = {0};
         server.registerService(SERVICE, req -> {
             acceptedTids.add(req.getTransferId());
             if (mode[0] == 1) return null;
             if (mode[0] == 2) return new byte[61]; // raw payload > 60
-            if (mode[0] == 3) return new byte[60]; // FD DLC padding pushes decoded payload > 60
+            if (mode[0] == 3) {
+                byte[] exact = new byte[60];
+                exact[59] = 0x7E;
+                return exact; // exact logical limit 60 is legal even with FD DLC 64-byte padding
+            }
             return new byte[] {9};
         });
 
@@ -656,11 +676,12 @@ class CyphalServiceRequestResponseTest {
         assertEquals(2, server.getStatistics().getServiceHandlerExceptions());
         assertEquals(sentBefore, driver.sent.size());
 
-        mode[0] = 3; // FD padded oversized response
+        mode[0] = 3; // exact 60-byte logical response succeeds despite 64-byte FD DLC wire frame
         enqueueFdRequest(driver, CLIENT, SERVER, SERVICE, 3, 1, new byte[] {9});
         server.pollAvailable();
-        assertEquals(1, server.getStatistics().getResourceLimitDrops());
-        assertEquals(sentBefore, driver.sent.size());
+        assertEquals(0, server.getStatistics().getResourceLimitDrops());
+        assertEquals(sentBefore + 1, driver.sent.size());
+        sentBefore = driver.sent.size();
 
         // Server send failure does not break subsequent valid request.
         mode[0] = 0;
@@ -722,7 +743,7 @@ class CyphalServiceRequestResponseTest {
         AtomicLong now = new AtomicLong(0);
         TestDriver driver = new TestDriver(-1);
         CyphalMessageNode client = new CyphalMessageNode(driver, CLIENT, CanFrame.Format.CLASSIC,
-                now::get, new CyphalMessageNodeLimits(100, 100, 16, 16, 64, 4096, 64));
+                now::get, limitsBuilder(100, 100, 16, 16, 64, 4096, 64).build());
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             for (int round = 0; round < 50; round++) {
@@ -805,15 +826,299 @@ class CyphalServiceRequestResponseTest {
         }
     }
 
+
+    @Test
+    void serviceRequestAndResponseAssembliesSurviveStrayWrongTidAndToggleFrames() throws Exception {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver serverDriver = new TestDriver(-1);
+        TestDriver clientDriver = new TestDriver(-1);
+        CyphalMessageNode server = node(serverDriver, SERVER, now);
+        CyphalMessageNode client = node(clientDriver, CLIENT, now);
+        server.registerService(SERVICE, req -> req.getPayload());
+
+        ServiceCall call = client.callService(SERVER, SERVICE, 3, sequence(22), 100);
+        List<CanFrame> reqFrames = new ArrayList<CanFrame>(clientDriver.sent);
+        serverDriver.enqueue(reqFrames.get(0));
+        byte[] strayTid = reqFrames.get(1).getData();
+        strayTid[strayTid.length - 1] = (byte) ((strayTid[strayTid.length - 1] & ~0x1F) | 15);
+        serverDriver.enqueue(new CanFrame(reqFrames.get(1).getIdentifier(), true, CanFrame.Format.CLASSIC, strayTid, -1));
+        byte[] strayToggle = reqFrames.get(1).getData();
+        strayToggle[strayToggle.length - 1] ^= 0x20;
+        serverDriver.enqueue(new CanFrame(reqFrames.get(1).getIdentifier(), true, CanFrame.Format.CLASSIC, strayToggle, -1));
+        server.pollAvailable();
+        assertEquals(1, server.getStatistics().getInFlightTransfers());
+        assertEquals(2, server.getStatistics().getServiceMalformedFrames());
+        for (int i = 1; i < reqFrames.size(); i++) serverDriver.enqueue(reqFrames.get(i));
+        server.pollAvailable();
+        assertEquals(0, server.getStatistics().getInFlightTransfers());
+
+        List<CanFrame> respFrames = new ArrayList<CanFrame>(serverDriver.sent);
+        clientDriver.enqueue(respFrames.get(0));
+        byte[] badRespToggle = respFrames.get(1).getData();
+        badRespToggle[badRespToggle.length - 1] ^= 0x20;
+        clientDriver.enqueue(new CanFrame(respFrames.get(1).getIdentifier(), true, CanFrame.Format.CLASSIC, badRespToggle, -1));
+        client.pollAvailable();
+        assertEquals(1, client.getStatistics().getInFlightTransfers());
+        assertFalse(call.getResponse().isDone());
+        for (int i = 1; i < respFrames.size(); i++) clientDriver.enqueue(respFrames.get(i));
+        client.pollAvailable();
+        assertTrue(call.getResponse().isDone());
+        assertArrayStartsWith(sequence(22), call.getResponse().get().getPayload());
+    }
+
+    @Test
+    void unknownServiceFloodDoesNotAllocateOrEvictRegisteredServiceSessions() {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver driver = new TestDriver(-1);
+        CyphalMessageNode server = new CyphalMessageNode(driver, SERVER, CanFrame.Format.CLASSIC,
+                now::get, limitsBuilder(100, 100, 2, 4, 16, 100, 4).build());
+        final int[] handled = {0};
+        server.registerService(SERVICE, req -> { handled[0]++; return req.getPayload(); });
+
+        // Establish active duplicate-suppression session on the registered service.
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 5, new byte[] {42});
+        server.pollAvailable();
+        assertEquals(1, handled[0]);
+        assertEquals(1, server.getStatistics().getActiveReceiveSessions());
+
+        // Flood 300 unknown services (single-frame and multi-frame) from many client IDs.
+        for (int i = 0; i < 150; i++) {
+            int fakeClient = 10 + (i % 100);
+            if (fakeClient == SERVER) fakeClient++;
+            int unknownSvc = (SERVICE + 1 + i) % 512;
+            if (unknownSvc == SERVICE) unknownSvc = (SERVICE + 200) % 512;
+            enqueueRequest(driver, fakeClient, SERVER, unknownSvc, 4, i % 32, new byte[] {1, 2});
+            for (CanFrame f : request(fakeClient, SERVER, unknownSvc, 4, (i + 1) % 32, sequence(20))) {
+                driver.enqueue(f);
+            }
+        }
+        // Also send unmatched single-frame and multi-frame responses.
+        enqueueResponse(driver, 99, SERVICE, SERVER, 4, 7, new byte[] {9});
+        for (CanFrame f : CanTransferCodec.encode(
+                CyphalCanId.service(4, SERVICE, SERVER, 98, CyphalCanId.ServiceRole.RESPONSE).toCanIdentifier(),
+                CanFrame.Format.CLASSIC, sequence(20), 9)) {
+            driver.enqueue(f);
+        }
+        server.pollAvailable();
+
+        assertEquals(300, server.getStatistics().getServiceUnknownRequests());
+        assertEquals(2, server.getStatistics().getServiceUnmatchedResponses());
+        assertEquals(1, server.getStatistics().getActiveReceiveSessions());
+        assertEquals(0, server.getStatistics().getEvictedReceiveStates());
+        assertEquals(0, server.getStatistics().getResourceLimitDrops());
+        assertEquals(0, server.getStatistics().getServiceMalformedFrames());
+
+        // Registered session duplicate suppression must still be intact.
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 5, new byte[] {42});
+        server.pollAvailable();
+        assertEquals(1, handled[0]);
+        assertEquals(1, server.getStatistics().getServiceDuplicates());
+    }
+
+    @Test
+    void registeredServiceSessionExhaustionExpirationAndCloseStayBounded() {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver driver = new TestDriver(-1);
+        CyphalMessageNode server = new CyphalMessageNode(driver, SERVER, CanFrame.Format.CLASSIC,
+                now::get, limitsBuilder(50, 50, 3, 6, 16, 100, 4).build());
+        server.registerService(SERVICE, req -> req.getPayload());
+
+        for (int clientId = 1; clientId <= 10; clientId++) {
+            if (clientId == SERVER) continue;
+            enqueueRequest(driver, clientId, SERVER, SERVICE, 3, 0, new byte[] {1});
+        }
+        server.pollAvailable();
+        assertEquals(3, server.getStatistics().getActiveReceiveSessions());
+        assertEquals(7, server.getStatistics().getEvictedReceiveStates());
+
+        now.set(51);
+        server.poll();
+        assertEquals(0, server.getStatistics().getActiveReceiveSessions());
+
+        List<CanFrame> partial = request(CLIENT, SERVER, SERVICE, 3, 1, sequence(25));
+        driver.enqueue(partial.get(0));
+        server.pollAvailable();
+        assertEquals(1, server.getStatistics().getInFlightTransfers());
+        server.close();
+        assertEquals(0, server.getStatistics().getActiveReceiveSessions());
+        assertEquals(0, server.getStatistics().getInFlightTransfers());
+    }
+
+    @Test
+    void serviceTxSessionsPruneAfterIdleTimeoutPreserveActiveAndWorkPast128Endpoints() throws Exception {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver driver = new TestDriver(-1);
+        // Bounded 2 service TX sessions with 100ns transfer-ID timeout.
+        CyphalMessageNode client = new CyphalMessageNode(driver, CLIENT, CanFrame.Format.CLASSIC,
+                now::get, limitsBuilder(100, 100, 8, 8, 16, 100, 4).maximumServiceSessions(2).maximumMessageTxSessions(2).build());
+
+        // 1. Call server 20 and complete it at t=0; call server 21 with a pending response kept open.
+        ServiceCall s20 = client.callService(20, SERVICE, 3, new byte[] {1}, 500);
+        assertEquals(0, s20.getTransferId());
+        enqueueResponse(driver, 20, SERVICE, CLIENT, 3, 0, new byte[] {1});
+        client.pollAvailable();
+        assertTrue(s20.getResponse().isDone());
+
+        ServiceCall s21 = client.callService(21, SERVICE, 3, new byte[] {2}, 500);
+        assertEquals(0, s21.getTransferId());
+
+        // Within timeout (t=50), both sessions are retained; a 3rd endpoint hits CAPACITY_EXHAUSTED.
+        now.set(50);
+        assertEquals(ServiceCall.Status.CAPACITY_EXHAUSTED,
+                client.callService(22, SERVICE, 3, new byte[] {3}, 500).getStatus());
+
+        // Advance past t=101: s20 is idle with 0 pending calls -> evicted; s21 still has a pending call -> preserved!
+        now.set(101);
+        ServiceCall s22 = client.callService(22, SERVICE, 3, new byte[] {4}, 500);
+        assertEquals(ServiceCall.Status.ACCEPTED, s22.getStatus());
+        assertEquals(0, s22.getTransferId());
+
+        // s21 must still accept its response AND allocate TID=1 (not reset to 0!) because it had a pending call.
+        enqueueResponse(driver, 21, SERVICE, CLIENT, 3, 0, new byte[] {2});
+        client.pollAvailable();
+        assertEquals(0, s21.getResponse().get().getTransferId());
+        ServiceCall s21Second = client.callService(21, SERVICE, 3, new byte[] {5}, 500);
+        assertEquals(ServiceCall.Status.ACCEPTED, s21Second.getStatus());
+        assertEquals(1, s21Second.getTransferId());
+
+        // Driver failure still consumes TID monotonically.
+        driver.failure = CanSendResult.UNSUPPORTED_FRAME;
+        driver.failAt = driver.sendCount + 1;
+        ServiceCall failedCall = client.callService(21, SERVICE, 3, new byte[] {6}, 500);
+        assertEquals(ServiceCall.Status.UNSUPPORTED_FRAME, failedCall.getStatus());
+        assertEquals(2, failedCall.getTransferId());
+        driver.failAt = -1;
+        assertEquals(3, client.callService(21, SERVICE, 3, new byte[] {7}, 500).getTransferId());
+
+        // Verify a default client (128 sessions) can call >200 distinct (server, service) pairs over time as idle sessions expire.
+        AtomicLong sweepNow = new AtomicLong(0);
+        TestDriver sweepDriver = new TestDriver(-1);
+        CyphalMessageNode sweepClient = new CyphalMessageNode(sweepDriver, CLIENT, CanFrame.Format.CLASSIC,
+                sweepNow::get, CyphalMessageNodeLimits.defaults());
+        for (int svc = 0; svc < 200; svc++) {
+            int remote = 20 + (svc % 20);
+            if (remote == CLIENT) remote++;
+            ServiceCall c = sweepClient.callService(remote, svc, 3, new byte[] {(byte) svc}, 100);
+            assertEquals(ServiceCall.Status.ACCEPTED, c.getStatus());
+            enqueueResponse(sweepDriver, remote, svc, CLIENT, 3, c.getTransferId(), new byte[] {1});
+            sweepClient.pollAvailable();
+            assertTrue(c.getResponse().isDone());
+            sweepNow.addAndGet(CyphalMessageNodeLimits.DEFAULT_TRANSFER_ID_TIMEOUT_NANOS + 1);
+            sweepClient.poll();
+        }
+        sweepClient.close();
+        client.close();
+    }
+
+    @Test
+    void canFdServiceRequestAndResponseExactBoundariesAndNonZeroPadding() throws Exception {
+        int[] boundaries = {9, 10, 11, 12, 13, 45, 46, 47, 48, 62, 63, 64, 70};
+        for (int limit : boundaries) {
+            AtomicLong now = new AtomicLong(0);
+            TestDriver cDriver = new TestDriver(-1);
+            TestDriver sDriver = new TestDriver(-1);
+            CyphalMessageNodeLimits lim = limitsBuilder(100, 100, 8, 8, 16, limit, 8).build();
+            CyphalMessageNode client = new CyphalMessageNode(cDriver, CLIENT, CanFrame.Format.FD, now::get, lim);
+            CyphalMessageNode server = new CyphalMessageNode(sDriver, SERVER, CanFrame.Format.FD, now::get, lim);
+            server.registerService(SERVICE, req -> req.getPayload());
+
+            byte[] logical = sequence(limit);
+            ServiceCall okCall = client.callService(SERVER, SERVICE, 3, logical, 100);
+            assertEquals(ServiceCall.Status.ACCEPTED, okCall.getStatus(), "request limit=" + limit);
+            for (CanFrame f : cDriver.sent) sDriver.enqueue(f);
+            server.pollAvailable();
+            assertEquals(0, server.getStatistics().getResourceLimitDrops(), "server drop at limit=" + limit);
+            for (CanFrame f : sDriver.sent) cDriver.enqueue(f);
+            client.pollAvailable();
+            assertArrayEquals(logical, okCall.getResponse().get().getPayload());
+
+            // 1 byte over limit rejected on request TX without leaking TID.
+            assertThrows(IllegalArgumentException.class,
+                    () -> client.callService(SERVER, SERVICE, 3, sequence(limit + 1), 100));
+            assertEquals(1, client.callService(SERVER, SERVICE, 3, new byte[] {1}, 100).getTransferId());
+            client.close();
+            server.close();
+        }
+    }
+
+    private static void assertArrayStartsWith(byte[] expected, byte[] actual) {
+        assertTrue(actual.length >= expected.length);
+        assertArrayEquals(expected, Arrays.copyOf(actual, expected.length));
+    }
+
     private static void enqueueFdRequest(TestDriver driver, int client, int server, int service,
                                          int priority, int tid, byte[] payload) {
         int id = CyphalCanId.service(priority, service, server, client, CyphalCanId.ServiceRole.REQUEST).toCanIdentifier();
         for (CanFrame frame : CanTransferCodec.encode(id, CanFrame.Format.FD, payload, tid)) driver.enqueue(frame);
     }
 
+    @Test
+    @SuppressWarnings("deprecation")
+    void receptionTimestampsAndPollingDrivenServiceCallLifecycleWorkAsDocumented() throws Exception {
+        InMemoryCanBus bus = new InMemoryCanBus();
+        CanDriverCapabilities caps = CanDriverCapabilities.classicCan(64);
+        InMemoryCanDriver clientDriver = bus.createDriver(caps, 64, false);
+        InMemoryCanDriver serverDriver = bus.createDriver(caps, 64, false);
+        clientDriver.open();
+        serverDriver.open();
+
+        AtomicLong clock = new AtomicLong(1_000L);
+        CyphalMessageNodeLimits limits = limitsBuilder(500L, 500L, 8, 8, 16, 512, 8).build();
+        try (CyphalMessageNode client = new CyphalMessageNode(clientDriver, 10, CanFrame.Format.CLASSIC, clock::get, limits);
+             CyphalMessageNode server = new CyphalMessageNode(serverDriver, 20, CanFrame.Format.CLASSIC, clock::get, limits)) {
+            final long[] seenReqTs = new long[2];
+            server.registerService(7, request -> {
+                seenReqTs[0] = request.getReceptionTimestampNanos();
+                seenReqTs[1] = request.getReceiveTimestampNanos();
+                return new byte[] {42};
+            });
+
+            ServiceCall call = client.callService(20, 7, 2, new byte[] {1, 2}, 100L);
+            assertTrue(call.isFullyAcceptedByDriver());
+
+            // Without polling, no background thread advances the future.
+            assertThrows(TimeoutException.class, () -> call.getResponse().get(5, TimeUnit.MILLISECONDS));
+
+            clock.set(1_050L);
+            server.pollAvailable();
+            assertEquals(1_050L, seenReqTs[0]);
+            assertEquals(seenReqTs[0], seenReqTs[1]);
+
+            clock.set(1_080L);
+            client.pollAvailable();
+            assertTrue(call.getResponse().isDone());
+            ServiceResponse response = call.getResponse().get();
+            assertEquals(1_080L, response.getReceptionTimestampNanos());
+            assertEquals(response.getReceptionTimestampNanos(), response.getReceiveTimestampNanos());
+
+            // Timeout expires only when poll() advances past timeoutNanos.
+            ServiceCall timedOut = client.callService(20, 7, 2, new byte[] {3}, 100L);
+            assertTrue(timedOut.isFullyAcceptedByDriver());
+            clock.set(1_500L);
+            assertFalse(timedOut.getResponse().isDone());
+            client.poll();
+            assertTrue(timedOut.getResponse().isDone());
+            ExecutionException ex = assertThrows(ExecutionException.class, () -> timedOut.getResponse().get());
+            assertTrue(ex.getCause() instanceof TimeoutException);
+        }
+    }
+
+    private static CyphalMessageNodeLimits.Builder limitsBuilder(long transferTimeout, long incompleteTimeout,
+                                                                int sessions, int inFlight, int frames,
+                                                                int bytes, int pendingRequests) {
+        return CyphalMessageNodeLimits.builder()
+                .transferIdTimeoutNanos(transferTimeout)
+                .incompleteTransferTimeoutNanos(incompleteTimeout)
+                .maximumReceiveSessions(sessions)
+                .maximumInFlightTransfers(inFlight)
+                .maximumFramesPerTransfer(frames)
+                .maximumTransferPayloadBytes(bytes)
+                .maximumPendingServiceRequests(pendingRequests);
+    }
+
     private static CyphalMessageNode node(CanDriver driver, int local, AtomicLong now) {
         return new CyphalMessageNode(driver, local, CanFrame.Format.CLASSIC, now::get,
-                new CyphalMessageNodeLimits(100, 100, 16, 16, 64, 4096, 64));
+                limitsBuilder(100, 100, 16, 16, 64, 4096, 64).build());
     }
 
     private static List<CanFrame> request(int client, int server, int service, int priority, int tid, byte[] payload) {

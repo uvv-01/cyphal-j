@@ -1,48 +1,51 @@
 # Third-Party Notices and License Inventory
 
-This file records the third-party components identified in the Cyphal-J build and DSDL proof-of-concept configuration as of 2026-12-01. It is an inventory aid, not a substitute for each component's license text or a complete software bill of materials.
+This file records the third-party components identified in the Cyphal-J build, test/benchmark, and DSDL tooling configurations. It is an inventory aid, not a substitute for each component's license text or a full SBOM.
 
-## Java build and test tooling
+## Java runtime dependencies
+
+Cyphal-J (`io.github.uvv-01:cyphal-j`) has **zero external Java runtime dependencies** and requires only the standard Java 8 `java.base` module (verified with `jdeps --print-module-deps`).
+
+## Java build, test, and benchmark tooling (not shipped in runtime JAR)
 
 | Component | Version | Scope | License | Distribution note |
 |---|---:|---|---|---|
-| JUnit Jupiter | 5.14.3 | Maven test scope | Eclipse Public License 2.0 | Test dependency; not intended in the Cyphal-J runtime JAR |
+| JUnit Jupiter | 5.14.3 | Maven `test` scope | Eclipse Public License 2.0 (EPL-2.0) | Test framework only; excluded from runtime JAR |
+| OpenJDK JMH (`jmh-core`, `jmh-generator-annprocess`) | 1.37 | Maven `test` scope | GNU GPL v2 with Classpath Exception | Microbenchmark harness only; excluded from runtime JAR |
 | Apache Maven Clean Plugin | 3.5.0 | Build plugin | Apache-2.0 | Build-time only |
 | Apache Maven Resources Plugin | 3.5.0 | Build plugin | Apache-2.0 | Build-time only |
 | Apache Maven Compiler Plugin | 3.16.0 | Build plugin | Apache-2.0 | Build-time only |
 | Apache Maven Surefire Plugin | 3.6.1 | Build plugin | Apache-2.0 | Build-time only |
 | Apache Maven JAR Plugin | 3.5.1 | Build plugin | Apache-2.0 | Build-time only |
+| Apache Maven Source Plugin | 3.3.1 | Build plugin | Apache-2.0 | Build-time only |
+| Apache Maven Javadoc Plugin | 3.11.2 | Build plugin | Apache-2.0 | Build-time only |
+| Apache Maven Assembly Plugin | 3.7.0 | Build plugin | Apache-2.0 | Build-time only |
+| Apache Maven Install Plugin | 3.1.4 | Build plugin | Apache-2.0 | Build-time only |
 | Apache Maven Enforcer Plugin | 3.6.3 | Build plugin | Apache-2.0 | Build-time only |
+| Apache Maven GPG Plugin | 3.2.7 | `release` profile plugin | Apache-2.0 | Build-time only |
+| Codehaus `exec-maven-plugin` | 3.5.0 | Optional `dsdl-codegen` profile | Apache-2.0 | Build-time only |
+| Codehaus `build-helper-maven-plugin` | 3.6.0 | Optional `dsdl-codegen` profile | Apache-2.0 | Build-time only |
+| Apache Maven Wrapper & distribution | 3.3.4 / 3.9.16 | Build-time bootstrap | Apache-2.0 | Downloaded checksum-verified; not in runtime JAR |
 
-| Apache Maven Wrapper scripts and bootstrap JAR | 3.3.4 | Build-time bootstrap | Apache-2.0 | Upstream Apache scripts; wrapper JAR downloaded on first use and checksum-verified |
-| Apache Maven distribution | 3.9.16 | Build-time tool | Apache-2.0 | Downloaded by wrapper; not part of the Cyphal-J runtime artifact |
-
-Maven plugins and the wrapper have their own transitive dependencies. Their licenses govern the tools and their distributions; they are not automatically runtime dependencies of the Cyphal-J artifact. Recheck plugin and wrapper dependency metadata before redistributing build-tool bundles.
-
-## DSDL proof-of-concept toolchain
+## Build-time DSDL code-generation toolchain (not required at Java runtime)
 
 | Component | Version | Scope | License | Distribution note |
 |---|---:|---|---|---|
-| PyDSDL | 1.25.0 | Build-time parser/model | MIT | Not a Java runtime dependency |
-| Nunavut | 3.1.1 | Build-time generator/tooling experiment | MIT | Not a Java runtime dependency |
-| Jinja2 | 3.1.6 | Build-time template engine | BSD-3-Clause | Not a Java runtime dependency |
-| MarkupSafe | 3.0.4 | Build-time template dependency | BSD-3-Clause | Not a Java runtime dependency |
+| PyDSDL | 1.25.0 | Build-time DSDL parser/model | MIT | Listed in `requirements.lock`; not bundled or needed at runtime |
+| Jinja2 | 3.1.6 | Build-time codegen templates | BSD-3-Clause | Listed in `requirements.lock`; not bundled or needed at runtime |
+| MarkupSafe | 3.0.4 | Jinja2 transitive dependency | BSD-3-Clause | Listed in `requirements.lock`; not bundled or needed at runtime |
+| Nunavut | 3.1.1 | Pinned toolchain lock (`tools/dsdl-java-poc` probe) | MIT | Not bundled and not required by `cyphal-j` runtime |
 
-Nunavut's own distribution documents its bundled Jinja2 and MarkupSafe components and their BSD 3-clause licensing. Cyphal-J does not vendor those upstream projects in this repository.
+## Interoperability test peer (external test dependency only)
+
+| Component | Version / Pin | Scope | License | Distribution note |
+|---|---|---|---|---|
+| OpenCyphal `libcanard` | v4.0.0 (`d362f195c074f37056dfe5aef33e4558da3cd53a`) | Local `vcan0` / optional CI interop peer | MIT | Not bundled in `cyphal-j`; checked out externally during C/Java `vcan0` tests |
 
 ## Protocol and specification materials
 
-- The Cyphal Specification is published under Creative Commons Attribution 4.0 International (CC BY 4.0). This repository's Apache-2.0 project license does not relicense the specification.
-- Third-party regulated DSDL namespaces and vendor-specific data types may carry separate licensing and attribution terms. Review the exact source repository and license before adding or redistributing them.
+- The Cyphal Specification is published under Creative Commons Attribution 4.0 International (CC BY 4.0). This project's Apache-2.0 license does not relicense the specification.
+- Third-party regulated DSDL namespaces and vendor-specific DSDL definitions remain subject to their own licenses and attribution terms.
 - The Cyphal and OpenCyphal names and marks are not granted under the Cyphal-J project license.
 
-## Maintenance rules
-
-1. Re-run a dependency/license inventory whenever Maven or Python dependencies change.
-2. Inspect transitive dependencies, not just direct dependencies.
-3. Keep test/build-only dependencies separate from runtime dependencies.
-4. Do not copy third-party source, templates, specification text, DSDL definitions or generated output into the repository without recording provenance and license.
-5. Add or update NOTICE material when a redistributed component's terms require it or when the project intentionally adopts a NOTICE file.
-6. Verify the exact license file and release tag for the exact dependency version being used before a public release.
-
-Last reviewed: 2026-12-01.
+Last reviewed: 2026-12-07.

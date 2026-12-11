@@ -1,0 +1,8 @@
+p4_case_05 (iface=vcan0, tx_rc=0, rx_rc=0)
+--- TX (java/dsdl_service_client) ---
+JAVA_P4_DSDL_SERVICE_OK accepted=true mode=2 temp=85.0
+--- RX (c/dsdl_service_server) ---
+READY
+LC_DSDL_SERVICE_OK mode=2 period=250 sensor=99
+--- Frames captured ---
+5 /home/cyphal/projects/cyphal-j/research/phase-4/evidence/p4_case_05.candump

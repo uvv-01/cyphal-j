@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -74,7 +75,7 @@ class GeneratorPocTests(unittest.TestCase):
             command = [
                 javac,
                 "--release",
-                "17",
+                "8",
                 "-d",
                 str(classes),
                 str(POC_DIR / "src/main/java/poc/BitCodec.java"),
@@ -92,6 +93,68 @@ class GeneratorPocTests(unittest.TestCase):
             )
             self.assertEqual(executed.returncode, 0, executed.stdout + executed.stderr)
             self.assertIn("Java PoC verification passed.", executed.stdout)
+            for class_file in classes.rglob("*.class"):
+                magic, _minor, major = struct.unpack(">IHH", class_file.read_bytes()[:8])
+                self.assertEqual(magic, 0xCAFEBABE)
+                self.assertEqual(major, 52, f"Expected Java 8 class version 52 in {class_file}")
+
+    def test_f9_boolean_vectors_match_pydsdl_reference(self) -> None:
+        all_types = parsed_types()
+        bool_type = all_types["BooleanTypes"]
+        vectors_f9 = [
+            (
+                "db062a",
+                {"flag": True, "prefix": 5, "fixed_flags": [True, False, True, True, False], "var_flags": [True, False, True], "suffix": 2},
+            ),
+            (
+                "000000",
+                {"flag": False, "prefix": 0, "fixed_flags": [False] * 5, "var_flags": [], "suffix": 0},
+            ),
+            (
+                "ff0dfe01",
+                {"flag": True, "prefix": 7, "fixed_flags": [True] * 5, "var_flags": [True] * 6, "suffix": 3},
+            ),
+            (
+                "a6092c",
+                {"flag": False, "prefix": 3, "fixed_flags": [False, True, False, True, True], "var_flags": [False, True, True, False], "suffix": 1},
+            ),
+        ]
+        for hex_str, expected_vals in vectors_f9:
+            raw = bytes.fromhex(hex_str)
+            self.assertEqual(pydsdl.serialize(bool_type, expected_vals), raw)
+            self.assertEqual(pydsdl.deserialize(bool_type, raw), expected_vals)
+        self.assertEqual(
+            pydsdl.deserialize(bool_type, b""),
+            {"flag": False, "prefix": 0, "fixed_flags": [False] * 5, "var_flags": [], "suffix": 0},
+        )
+        with self.assertRaises(pydsdl.SerDesError):
+            pydsdl.deserialize(bool_type, bytes.fromhex("5b0e00"))
+
+        # Verify bool fields also generate and compile cleanly with --release 8 inside unions and services.
+        with tempfile.TemporaryDirectory() as temporary:
+            tmp_path = Path(temporary)
+            ns_dir = tmp_path / "poc"
+            ns_dir.mkdir()
+            (ns_dir / "BoolUnion.1.0.dsdl").write_text(
+                "@union\n@sealed\nbool single\nbool[3] pair_plus\nbool[<=4] flags\n",
+                encoding="utf-8",
+            )
+            (ns_dir / "BoolSvc.1.0.dsdl").write_text(
+                "@sealed\nbool enable\nbool[<=2] mask\n---\nbool ok\nbool[2] status_bits\n@extent 64\n",
+                encoding="utf-8",
+            )
+            generated = generate(ns_dir, tmp_path / "gen")
+            classes = tmp_path / "cls"
+            classes.mkdir()
+            javac = shutil.which("javac")
+            self.assertIsNotNone(javac)
+            compiled = subprocess.run(
+                [javac, "--release", "8", "-d", str(classes), str(POC_DIR / "src/main/java/poc/BitCodec.java"), *(str(p) for p in generated)],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
 
     def test_supported_type_mapping_is_explicit(self) -> None:
         types = {item.type_name: item for item in load_types(DEFAULT_DSDL)}
@@ -109,6 +172,7 @@ class GeneratorPocTests(unittest.TestCase):
                 "DelimitedHolder",
                 "ServiceEchoRequest",
                 "ServiceEchoResponse",
+                "BooleanTypes",
             },
         )
         self.assertTrue(
@@ -430,8 +494,6 @@ class GeneratorPocTests(unittest.TestCase):
             "union_float": "@union\n@sealed\nuint8 a\nfloat32 b\n",
             "union_reserved_variant": "@union\n@sealed\nuint8 variant\nuint16 ok\n",
             "union_ambiguous_pascal": "@union\n@sealed\nuint8 foo_bar\nuint16 fooBar\n",
-            "bool_array": "@sealed\nbool[4] flags\n",
-            "var_bool_array": "@sealed\nbool[<=4] flags\n",
             "float_array": "@sealed\nfloat32[2] values\n",
             "var_float_array": "@sealed\nfloat32[<=2] values\n",
             "uint64_array": "@sealed\nuint64[2] wide\n",

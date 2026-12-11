@@ -1,8 +1,28 @@
 package io.github.cyphalj.transport.can;
 
+/**
+ * Immutable Cyphal/CAN v1.0 29-bit extended CAN identifier encoder and decoder.
+ *
+ * <p>Implements message and unicast service identifier layouts per Cyphal Specification v1.0 &sect;4.2.1,
+ * including priority, subject-ID, service-ID, request/response role, anonymous bit, node-IDs,
+ * and transmit-one/receive-ignore/zero reserved bits.</p>
+ */
 public final class CyphalCanId {
-    public enum Kind { MESSAGE, SERVICE }
-    public enum ServiceRole { REQUEST, RESPONSE }
+    /** Cyphal CAN identifier frame classification. */
+    public enum Kind {
+        /** Publish/subscribe message transfer identifier (bit 25 = 0). */
+        MESSAGE,
+        /** Unicast client/server service transfer identifier (bit 25 = 1). */
+        SERVICE
+    }
+
+    /** Direction role within a Cyphal/CAN service identifier. */
+    public enum ServiceRole {
+        /** Client-to-server service request (bit 24 = 1). */
+        REQUEST,
+        /** Server-to-client service response (bit 24 = 0). */
+        RESPONSE
+    }
 
     private static final int MAX_CAN_ID = 0x1FFFFFFF;
     private static final int PRIORITY_SHIFT = 26;
@@ -32,10 +52,29 @@ public final class CyphalCanId {
         this.serviceRole = serviceRole;
     }
 
+    /**
+     * Builds a node-addressed Cyphal/CAN message identifier.
+     *
+     * @param priority Cyphal transfer priority in {@code [0, 7]} ({@code 0} highest)
+     * @param subjectId Cyphal subject-ID in {@code [0, 8191]}
+     * @param sourceNodeId originating source node-ID in {@code [0, 127]}
+     * @return encoded message CAN identifier descriptor
+     * @throws IllegalArgumentException if any field is out of range
+     */
     public static CyphalCanId message(int priority, int subjectId, int sourceNodeId) {
         return message(priority, subjectId, sourceNodeId, false);
     }
 
+    /**
+     * Builds a Cyphal/CAN message identifier, optionally marked anonymous.
+     *
+     * @param priority Cyphal transfer priority in {@code [0, 7]}
+     * @param subjectId Cyphal subject-ID in {@code [0, 8191]}
+     * @param sourceNodeIdOrPseudoId 7-bit source node-ID or anonymous pseudo-ID in {@code [0, 127]}
+     * @param anonymous {@code true} for anonymous message publication
+     * @return encoded message CAN identifier descriptor
+     * @throws IllegalArgumentException if any field is out of range
+     */
     public static CyphalCanId message(int priority, int subjectId,
                                       int sourceNodeIdOrPseudoId, boolean anonymous) {
         requireRange("priority", priority, 0, 7);
@@ -45,6 +84,17 @@ public final class CyphalCanId {
                 sourceNodeIdOrPseudoId, -1, anonymous, null);
     }
 
+    /**
+     * Builds a unicast Cyphal/CAN service request or response identifier.
+     *
+     * @param priority Cyphal transfer priority in {@code [0, 7]}
+     * @param serviceId Cyphal service-ID in {@code [0, 511]}
+     * @param destinationNodeId target peer node-ID in {@code [0, 127]}
+     * @param sourceNodeId local source node-ID in {@code [0, 127]}
+     * @param role {@link ServiceRole#REQUEST} or {@link ServiceRole#RESPONSE}
+     * @return encoded service CAN identifier descriptor
+     * @throws IllegalArgumentException if {@code role} is null or any numeric field is out of range
+     */
     public static CyphalCanId service(int priority, int serviceId,
                                       int destinationNodeId, int sourceNodeId,
                                       ServiceRole role) {
@@ -57,6 +107,11 @@ public final class CyphalCanId {
                 sourceNodeId, destinationNodeId, false, role);
     }
 
+    /**
+     * Encodes this descriptor into an unsigned 29-bit extended CAN identifier integer.
+     *
+     * @return 29-bit extended CAN identifier
+     */
     public int toCanIdentifier() {
         int value = priority << PRIORITY_SHIFT;
         if (kind == Kind.MESSAGE) {
@@ -74,6 +129,14 @@ public final class CyphalCanId {
         return value;
     }
 
+    /**
+     * Decodes a raw 29-bit extended CAN identifier according to Cyphal/CAN v1.0 bit rules.
+     * Rejects non-29-bit values and non-zero reserved-zero bits (bits 23 and 7 for messages; bit 23 for services).
+     *
+     * @param identifier raw 29-bit extended CAN identifier
+     * @return decoded identifier descriptor
+     * @throws IllegalArgumentException if outside 29 bits or violating Cyphal reserved-zero bit rules
+     */
     public static CyphalCanId fromCanIdentifier(int identifier) {
         if (identifier < 0 || identifier > MAX_CAN_ID)
             throw new IllegalArgumentException("CAN identifier must be an unsigned 29-bit value");
@@ -97,6 +160,13 @@ public final class CyphalCanId {
                 (identifier >>> 7) & 0x7F, identifier & 0x7F, role);
     }
 
+    /**
+     * Decodes the Cyphal/CAN identifier carried by an extended CAN frame.
+     *
+     * @param frame input CAN frame (non-null, must use a 29-bit extended identifier)
+     * @return decoded identifier descriptor
+     * @throws IllegalArgumentException if {@code frame} is null, standard 11-bit, or non-conforming
+     */
     public static CyphalCanId fromFrame(CanFrame frame) {
         if (frame == null) throw new IllegalArgumentException("frame must not be null");
         if (!frame.hasExtendedIdentifier())
@@ -109,13 +179,21 @@ public final class CyphalCanId {
             throw new IllegalArgumentException(name + " must be in [" + minimum + ", " + maximum + "]");
     }
 
+    /** @return whether this is a {@link Kind#MESSAGE} or {@link Kind#SERVICE} identifier */
     public Kind getKind() { return kind; }
+    /** @return priority in {@code [0, 7]} */
     public int getPriority() { return priority; }
+    /** @return subject-ID in {@code [0, 8191]} for messages, or {@code -1} for services */
     public int getSubjectId() { return subjectId; }
+    /** @return service-ID in {@code [0, 511]} for services, or {@code -1} for messages */
     public int getServiceId() { return serviceId; }
+    /** @return 7-bit source node-ID or anonymous pseudo-ID in {@code [0, 127]} */
     public int getSourceNodeIdOrPseudoId() { return sourceNodeIdOrPseudoId; }
+    /** @return destination node-ID in {@code [0, 127]} for services, or {@code -1} for messages */
     public int getDestinationNodeId() { return destinationNodeId; }
+    /** @return {@code true} only for anonymous message identifiers */
     public boolean isAnonymous() { return kind == Kind.MESSAGE && anonymous; }
+    /** @return {@link ServiceRole} for service identifiers, or {@code null} for messages */
     public ServiceRole getServiceRole() { return serviceRole; }
 
     @Override

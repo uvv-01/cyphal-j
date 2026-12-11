@@ -2,11 +2,11 @@
 
 ## Scope
 
-`CyphalMessageNode` provides the message-only application boundary for the current Cyphal/CAN v1.0 implementation. Callers pass an already serialized payload; DSDL serialization and deserialization remain outside this API. Services, hardware drivers, reliability guarantees, and protocol versions beyond v1.0 are not implemented here.
+`CyphalMessageNode` provides the shared Cyphal/CAN v1.0 message and unicast service endpoint over an injected `CanDriver` (supporting both Classic CAN 8B MTU and CAN FD 64B MTU). Callers pass an already serialized payload; build-time DSDL classes remain separate. Physical hardware drivers, reliability guarantees, and protocol versions beyond v1.0 are outside this transport engine.
 
 ## Publication
 
-`publishMessage(subjectId, priority, payload)` builds a message CAN-ID with this node's source node-ID, asks `CanTransferCodec` to encode a single- or multi-frame transfer, then submits the frames in order through `CanDriver.send`.
+`publishMessage(subjectId, priority, payload)` (on node-ID-assigned endpoints in `[0, 127]`) builds a message CAN-ID, validates `maximumTransferPayloadBytes` and frame count via `CanTransferCodec.frameCount`, encodes single- or multi-frame transfers, and submits frames under transmit locking. Anonymous single-frame broadcast is exposed via `CyphalMessageNode.anonymous(...)` and `publishAnonymousMessage(...)` (single-frame only: `<= 7` B Classic CAN / `<= 63` B CAN FD, Transfer-ID `0`, auto-derived or explicit pseudo-ID).
 
 The caller opens and closes the driver; the node does not own its lifecycle. The node owns one `TransferIdCounter` per subject-ID. Each starts at zero and advances modulo 32. A counter value is reserved when a valid transfer is about to be sent, including when the driver accepts only some frames or rejects the first frame. This allows gaps after local failures and avoids reusing an ID when some transfer frames may already have entered the driver queue. Invalid API arguments and transfers exceeding the configured frame bound fail before consuming an ID.
 
@@ -16,7 +16,7 @@ The caller opens and closes the driver; the node does not own its lifecycle. The
 
 The receiver polls one frame at a time. A message session is keyed by `(source node-ID, subject-ID)`. Within a session, one incomplete assembly per priority is allowed so CAN priority arbitration can interleave transfers that have different CAN identifiers. Every frame in an individual multi-frame transfer must retain the original CAN identifier and format, Transfer-ID, and expected alternating toggle bit. Non-final frames must fill the transport MTU. Complete transfers are validated by `CanTransferCodec`, including the multi-frame CRC, before callbacks run.
 
-The receiver dispatches successful transfers in the modulo-32 Transfer-ID sequence. If a later transfer completes while an earlier Transfer-ID assembly is already in progress for that session, the completed transfer is held until the earlier assembly completes or expires. A missing transfer with no observed in-flight assembly is treated as a gap: a forward Transfer-ID is accepted and the gap is not buffered indefinitely. A later-arriving ID behind the accepted ID is suppressed as stale. Forward cyclic distance is computed as `(candidate - previous) & 31`; distances 1 through 15 are forward, while 16 is ambiguous and is treated as stale. This half-range rule bounds ordering decisions for a cyclic counter. After more than the configured transfer-ID timeout since the last accepted transfer, the next transfer establishes a new baseline regardless of its ID. Duplicate IDs are suppressed, including IDs already held in the bounded reorder buffer. Late continuation frames without a live assembly are discarded. Anonymous messages are accepted only as valid single-frame transfers and do not use receive-session deduplication.
+The receiver dispatches successful transfers in the modulo-32 Transfer-ID sequence. If a later transfer completes while an earlier Transfer-ID assembly is already in progress for that session, the completed transfer is held until the earlier assembly completes or expires. A missing transfer with no observed in-flight assembly is treated as a gap: a forward Transfer-ID is accepted and the gap is not buffered indefinitely. A later-arriving ID behind the accepted ID is suppressed as stale. Forward cyclic distance is computed as `(candidate - previous) & 31`; distances 1 through 15 are forward, while 16 is ambiguous and is treated as stale. This half-range rule bounds ordering decisions for a cyclic counter. After more than the configured transfer-ID timeout since the last accepted transfer, the next transfer establishes a new baseline regardless of its ID. Duplicate IDs are suppressed, including IDs already held in the bounded reorder buffer. Stray/malformed continuation frames (wrong CAN ID, format, Transfer-ID, or toggle) are rejected and counted without destroying active healthy multi-frame reassemblies; late continuation frames without a live assembly are discarded. Anonymous messages are accepted only as valid single-frame transfers and do not use receive-session deduplication.
 
 Completed transfers held for ordering count against the same global receive-transfer limit as incomplete assemblies. They are released when preceding transfers complete, or when the incomplete-transfer timeout removes a blocking assembly. `poll()` also processes expiration when no frame is available, so a buffered transfer can be dispatched from the polling thread after timeout without a wall-clock sleep. `CyphalMessageNodeStatistics` reports cumulative reorder and stale-transfer counts plus the current buffered-transfer count.
 
@@ -26,10 +26,10 @@ The default transfer-ID timeout is 2 seconds, in line with the recommended Cypha
 
 Default receive bounds are:
 
-- 128 receive sessions, keyed by source and subject;
+- 128 receive sessions (keyed by source and subject) and bounded `maximumMessageTxSessions` (default 128, idle entries pruned past `transferIdTimeoutNanos`; active `< timeout` TX overflow throws `IllegalStateException` instead of silently resetting Transfer-IDs);
 - 128 total in-flight transfers, across all sessions and priorities;
 - 256 frames per transfer;
-- 16,384 reassembled payload bytes per transfer, including any transport padding returned by the codec;
+- 16,384 logical payload bytes per transfer (`validateRxPayload` enforces logical bounds while permitting conforming CAN FD trailing zero padding up to `CanTransferCodec.maximumEncodedPayloadLength` and rejecting non-zero excess bytes);
 - 2 seconds maximum age from the first frame for an incomplete transfer.
 
 Expired incomplete transfers are removed on the next poll, including an empty poll. Completed transfer deduplication state is discarded once its timeout has elapsed. If a new session arrives at the session cap, the least recently touched session is evicted. If a new assembly arrives at the in-flight cap, the oldest incomplete assembly is evicted. The counters in `CyphalMessageNodeStatistics` make malformed frames, duplicates, stale/reordered transfers, timeouts, evictions, resource drops, callback failures, and ignored frames observable. A bounded `CanDriver` may independently drop queued receive frames according to that driver's documented policy; this API does not alter or conceal driver queue semantics.
@@ -40,7 +40,7 @@ Callbacks run synchronously on the thread calling `poll()` or `pollAvailable()`,
 
 ## Verification boundaries
 
-The implementation is covered by deterministic in-memory tests and an injected monotonic clock. These checks do not establish full Cyphal conformance, external interoperability, physical CAN behavior, real-time properties, or performance.
+The implementation is verified with deterministic in-memory unit/stress tests (`CyphalMessageNodeTest`, `CyphalNormativeAndStressTest`, `IndependentSpecVectorConformanceTest`) and Linux `vcan0` interoperability suites against pinned OpenCyphal `libcanard v4.0.0`. These checks do not establish physical CAN controller/bus behavior, embedded JVM execution, or real-time hardware WCET.
 
 ## References
 

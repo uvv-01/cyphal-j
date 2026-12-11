@@ -1,0 +1,8 @@
+@sealed
+float32[2] samples_f32
+float64[<=2] samples_f64
+---
+@sealed
+bool ok
+void7
+int64 code

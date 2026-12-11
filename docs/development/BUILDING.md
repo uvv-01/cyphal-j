@@ -1,37 +1,16 @@
-# Building Cyphal-J
-
-This guide describes the current build foundation. It will evolve as production code, the DSDL generator and embedded adapters are added.
+# Building & Packaging Cyphal-J
 
 ## Requirements
 
 | Tool | Required version | Purpose |
 |---|---|---|
-| JDK | 17 or 21 | Runs Maven and the current test suite |
-| Java compatibility target | 8 | Portable production/test source and bytecode baseline |
-| Apache Maven Wrapper | 3.3.4 | Bootstraps the pinned Maven distribution |
-| Apache Maven distribution | 3.9.16 | Build and dependency management |
-| Git | Current supported version | Checkout and branch workflow |
+| JDK | 17 or 21 | Runs Maven (`maven-enforcer-plugin` enforces JDK >= 17) |
+| Java compatibility target | 8 (`--release 8`) | Portable source/bytecode baseline (`java.base` only) |
+| Apache Maven Wrapper | 3.3.4 | Bootstraps pinned Maven 3.9.16 |
+| Python + DSDL lock | Python >= 3.9 (`pydsdl==1.25.0`, `Jinja2==3.1.6`) | Required only for `-Pdsdl-codegen` and `tools/dsdl-java-generator` tests |
+| Git | Current | Source checkout and line-ending consistency |
 
-The Maven Enforcer Plugin rejects Maven versions below 3.9.6 and build JDKs below 17. The wrapper pins Maven 3.9.16 and verifies the Maven distribution and wrapper JAR checksums before use. The Maven Compiler Plugin uses `release=8`; do not confuse the build JDK with the Java compatibility target.
-
-## Verify the toolchain
-
-On Unix-like shells:
-
-```sh
-java -version
-javac -version
-./mvnw --version
-git --version
-```
-
-On Windows PowerShell, use `.\mvnw.cmd --version`.
-
-The Java command should report JDK 17 or 21; the wrapper should report Maven 3.9.16.
-
-## Clone and build
-
-On Unix-like shells:
+## Clone and Verify
 
 ```sh
 git clone https://github.com/uvv-01/cyphal-j.git
@@ -42,55 +21,43 @@ cd cyphal-j
 On Windows PowerShell:
 
 ```powershell
-git clone https://github.com/uvv-01/cyphal-j.git
-Set-Location cyphal-j
 .\mvnw.cmd --batch-mode --no-transfer-progress clean verify
 ```
 
-If working from a feature branch, check out that branch after cloning.
+## Build Artifacts Produced
 
-## Useful Maven commands
+`./mvnw package` / `./mvnw verify` configures deterministic archive entry timestamps (`project.build.outputTimestamp`) and produces four release-candidate artifacts:
+1. `target/cyphal-j-<version>.jar` — Main Java 8 runtime library (`META-INF/LICENSE`, `META-INF/THIRD_PARTY_NOTICES.md`, `java.base` only)
+2. `target/cyphal-j-<version>-sources.jar` — Main Java source archive
+3. `target/cyphal-j-<version>-javadoc.jar` — Verified `doclint=all` Javadoc archive
+4. `target/cyphal-j-<version>-dsdl-generator.zip` — Standalone build-time DSDL-to-Java generator archive (`generate.py`, `templates/`, `requirements.lock`, `pyproject.toml`, `LICENSE`, `THIRD_PARTY_NOTICES.md`)
 
-Use `./mvnw` on Unix-like shells and `.\mvnw.cmd` in Windows PowerShell.
+## Optional Profiles & Checks
 
-| Unix-like command | Purpose |
+| Command | Purpose |
 |---|---|
-| `./mvnw clean` | Remove generated build output |
-| `./mvnw test` | Compile and run tests |
-| `./mvnw package` | Create the JAR after compilation/tests |
-| `./mvnw verify` | Run the full configured verification lifecycle |
-| `./mvnw --batch-mode --no-transfer-progress clean verify` | CI-equivalent clean verification command |
+| `./mvnw clean verify -Pdsdl-codegen -Ddsdl.python=python3` | Regenerates `src/test/dsdl` Java classes and runs DSDL integration tests |
+| `./mvnw test -Pdsdl-codegen -Ddsdl.python=python3 -Djvm=/path/to/jdk8/bin/java` | Executes the full JUnit + DSDL test suite inside a Java 8 JVM |
+| `./mvnw install` | Installs main JAR, sources JAR, Javadoc JAR, and `:dsdl-generator` zip into local Maven repository |
+| `(cd tools/dsdl-java-generator && python3 -m unittest discover -s tests -p "test_*.py" -v)` | Runs Python DSDL generator tests (collisions, versioning, zero-slice, Java 8 compile/exec) |
+| `jdeps --print-module-deps target/cyphal-j-<version>.jar` | Verifies runtime dependencies remain strictly `java.base` |
 
-Build output is written under `target/` and is ignored by Git.
+### Reproducibility Scope
+- **Deterministic timestamps:** `<project.build.outputTimestamp>` pins ZIP/JAR entry timestamps across Maven JAR, source JAR, Javadoc (`-notimestamp`), and assembly outputs.
+- **Same-toolchain clean-build reproducibility:** Verified by building two independent clean clones of the same commit on Ubuntu 24.04 x86_64 with identical JDK/Maven/Python toolchains and comparing artifact SHA-256 hashes (see `research/audit/phase-5.5-final-release-readiness.md`).
+- **Cross-OS / cross-JDK caveats:** Byte-for-byte identity across different operating systems or different major/vendor JDK builds (e.g., Windows vs Ubuntu Javadoc HTML or compiler builds) is **not** claimed without matching cross-host SHA-256 measurements.
 
-## Java 8 bytecode check
-
-The build contains a JUnit guard that reads its compiled class file and checks class-file major version 52, the Java 8 class-file level.
-
-For manual inspection after a successful test run:
+Release signing (`maven-gpg-plugin:3.2.7` in `-Prelease`) and Sonatype Central Portal staging (`central-publishing-maven-plugin:0.12.0`, `autoPublish=false`) are inactive during normal builds. To verify a signed deployment bundle locally without uploading:
 
 ```sh
-javap -verbose target/test-classes/build/JavaCompatibilityTest.class
+./mvnw --batch-mode --no-transfer-progress clean verify -Prelease \
+  org.sonatype.central:central-publishing-maven-plugin:0.12.0:publish -DskipUpload=true
 ```
 
-Look for:
+Publishing to Maven Central requires maintainer ownership of namespace `io.github.uvv-01` (`central` server credentials in `~/.m2/settings.xml`) and an unlocked GPG signing key.
 
-```text
-major version: 52
-```
+## CI & Deferred Verification
 
-This check demonstrates the configured class-file target for the test class. The compiler's `release=8` setting applies to all Maven-compiled source sets. It does not prove execution on a Java 8 runtime or on MicroEJ/JamaicaVM.
+GitHub Actions (`.github/workflows/java-ci.yml`) runs default verification, `-Pdsdl-codegen`, `jdeps`, Java 8 classfile major v52 checks, JDK 8 JVM execution, DSDL PoC/generator Python tests, and Windows wrapper verification across `ubuntu-latest` and `windows-latest`.
 
-## CI
-
-GitHub Actions runs the Maven Wrapper build on JDK 17 and JDK 21 on Ubuntu, and separately exercises the Windows wrapper. It also runs the DSDL PoC generator and byte-for-byte generated-source check on Ubuntu and Windows with Python 3.11. All jobs must pass before a change is considered fully CI-verified.
-
-Do not describe a local build as successful unless you ran it. If local Maven is unavailable, use the repository wrapper; if network access is unavailable on first use, the pinned Maven distribution and wrapper JAR cannot be downloaded.
-
-## Current limitations
-
-- The repository has a build/test foundation but not yet a production Cyphal protocol implementation.
-- The current compatibility test is a build guard, not a protocol test.
-- The DSDL F1/F2 proof of concept remains under `tools/dsdl-java-poc/`; it is not yet wired into the Maven lifecycle.
-- The wrapper requires network access on first use to download its checksum-pinned Maven distribution and wrapper JAR. Subsequent runs use the local Maven cache.
-- No Java 8 runtime execution, embedded runtime execution or hardware test is implied by CI success.
+Linux `vcan0` interoperability against `libcanard v4.0.0` (`.github/workflows/vcan-interop.yml`) is `workflow_dispatch`-only because hosted Linux kernels may omit `vcan`. Physical CAN/CAN-FD hardware, embedded MCU boards, Embedded JVMs, and hardware WCET remain deferred and are not implied by CI success.

@@ -1,0 +1,74 @@
+name: Linux Virtual-CAN Interoperability
+
+# Hosted ubuntu-latest Azure kernels frequently omit the `vcan` kernel module.
+# Run manually (`workflow_dispatch`) on runners/hosts where SocketCAN `vcan` is available,
+# or invoke the underlying scripts locally on Ubuntu/Linux:
+#   ./tests/interoperability/libcanard-v4/run_interop.sh all
+#   ./tests/conformance/run_phase4_conformance.sh
+#   ./tests/conformance/run_phase4_canfd_conformance.sh
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vcan-interop:
+    name: SocketCAN vcan0 Classic + CAN FD Interoperability
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Cyphal-J
+        uses: actions/checkout@v4
+        with:
+          path: cyphal-j
+
+      - name: Check out pinned OpenCyphal libcanard v4.0.0
+        uses: actions/checkout@v4
+        with:
+          repository: OpenCyphal/libcanard
+          ref: d362f195c074f37056dfe5aef33e4558da3cd53a
+          path: libcanard
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: cyphal-j/pom.xml
+
+      - name: Set up Python & DSDL dependencies
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install DSDL deps
+        run: python -m pip install -r cyphal-j/tools/dsdl-java-generator/requirements.lock
+
+      - name: Set up vcan0 interface
+        run: |
+          set -e
+          if ! sudo modprobe vcan; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)" || true
+            sudo modprobe vcan
+          fi
+          sudo ip link add dev vcan0 type vcan
+          sudo ip link set dev vcan0 mtu 72
+          sudo ip link set up vcan0
+          ip link show vcan0
+
+      - name: Run Classic CAN & CAN FD vcan0 interoperability suites
+        working-directory: cyphal-j
+        env:
+          LIBCANARD_DIR: ${{ github.workspace }}/libcanard
+          DSDL_PYTHON: python
+        run: |
+          ./tests/interoperability/libcanard-v4/run_interop.sh all
+          ./tests/conformance/run_phase4_conformance.sh
+          ./tests/conformance/run_phase4_canfd_conformance.sh
+
+      - name: Tear down vcan0 interface
+        if: always()
+        run: sudo ip link delete dev vcan0 || true

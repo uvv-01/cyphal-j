@@ -1,49 +1,99 @@
 # Cyphal-J
 
-An independently authored Java implementation and evaluation project for the Cyphal communication protocol, with a focus on Embedded Java environments.
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-## Research objective
+**Pure Java 8 implementation of the Cyphal/CAN v1.0 transport protocol and a build-time PyDSDL-to-Java code generator.**
 
-Investigate whether a modular Java protocol implementation can provide interoperable Cyphal communication in Embedded Java environments while meeting practical memory, execution, and hardware-integration requirements.
+- **Target Specification:** Cyphal/CAN v1.0 (Classic CAN 8-byte MTU and CAN FD 64-byte MTU)
+- **Java Runtime Baseline:** Java 8+ bytecode (`--release 8`, major version `52`), depending exclusively on `java.base`
+- **External Runtime Dependencies:** None
+- **Artifact Coordinates:** [`io.github.uvv-01:cyphal-j:0.1.0`](https://central.sonatype.com/artifact/io.github.uvv-01/cyphal-j) *(published on Maven Central from signed tag [`v0.1.0`](https://github.com/uvv-01/cyphal-j/tree/v0.1.0); GitHub Release and public repository transition managed separately)*
 
-Cyphal-J 0.1.0 has been released and published to Maven Central. The tagged release is built from the dedicated `research/step-3.9-virtual-can` release branch; the default `main` branch remains the ongoing development line and may contain a newer development snapshot or work not included in 0.1.0.
+---
 
-The project does **not** claim complete Cyphal conformance, physical CAN hardware support, Embedded JVM compatibility, deterministic timing, or production readiness. See [the 0.1.0 release notes](docs/release/RELEASE-0.1.0.md) for the exact published artifact scope and limitations.
+## 1. Overview
 
-## Current technical direction
+Cyphal-J is an independently authored open-source Java library and research codebase implementing the **Cyphal/CAN v1.0** transport layer in pure Java alongside an ahead-of-time Python DSDL-to-Java compiler (`tools/dsdl-java-generator/`).
 
-- Independently authored Java protocol engine.
-- Initial transport: Cyphal/CAN, with a controlled Cyphal v1.0 compatibility baseline.
-- Cyphal v1.1 tracked separately as a forward-compatibility research direction.
-- Replaceable CAN driver boundary; native code may provide platform-specific frame I/O, not protocol processing.
-- Deterministic desktop/in-memory driver for repeatable tests.
-- PyDSDL as DSDL parser/model frontend; Java code generation limited to verified feature scope.
-- Embedded Linux is the first runtime evaluation candidate; no board or runtime has yet been selected.
+The project investigates how a strict, zero-external-dependency Java 8 core can implement Cyphal's bit-level serialization, 29-bit CAN identifier layout, multi-frame transfer segmentation and reassembly, CRC-16/CCITT-FALSE verification, and bounded Transfer-ID session tracking while isolating all OS- or hardware-specific CAN frame I/O behind a small non-blocking driver SPI (`CanDriver`).
 
-## Research status
+> [!NOTE]
+> **Independence Notice:** Cyphal and the Cyphal Specification are authored and published by OpenCyphal (CC BY 4.0). Cyphal-J is an independent implementation and research effort and is not endorsed by or affiliated with OpenCyphal.
 
-[Phase 2 — Technical Design](research/phase-2/README.md) is complete as a design phase, with a **CONDITIONAL GO** decision for Phase 3.
+---
 
-Key records:
-- [Step 2.4 — Implementation Strategy](research/phase-2/step-2.4-implementation-strategy.md)
-- [Step 2.5 — DSDL Design and Java Code-Generation Feasibility](research/phase-2/step-2.5-dsdl-design.md)
-- [Step 2.6 — DSDL Java Generator Proof of Concept](research/phase-2/step-2.6-dsdl-java-generator-poc.md)
-- [Step 2.6 — PoC Results](research/phase-2/step-2.6-poc-results.md)
-- [Step 2.6 — Reviewed PoC Reconciliation](research/phase-2/step-2.6-reconciliation-and-review.md)
-- [Step 2.7 — Testing and Benchmarking Strategy](research/phase-2/step-2.7-testing-and-benchmarking-plan.md)
-- [Step 2.8 — Phase 2 Final Technical Decision](research/phase-2/step-2.8-phase-2-final-technical-decision.md)
-- [ADR-008 — Java Protocol Engine with Replaceable Native CAN Driver](design/decisions/ADR-008-java-protocol-engine-native-can-driver.md)
-- [Issue #2 — Executable Step 2.6 PoC](https://github.com/uvv-01/cyphal-j/issues/2)
+## 2. Research Motivation and Design Principles
 
-## Implementation foundation status
+### Motivation
+Embedded and vehicular Java applications often struggle to integrate lightweight decentralized protocols cleanly: typical Java networking stacks assume heap-heavy reflection, background executor pools, or third-party runtime dependencies that complicate embedded deployment and static verification. Cyphal-J evaluates an alternative design where:
 
-Phase 3.1 (project foundation) is complete and integrated into `main` through PR #12. It establishes Java 8 as the portable-core source/API and bytecode baseline, a single-module Maven project, checksum-pinned Maven Wrapper 3.3.4/Maven 3.9.16, JUnit build checks, Apache-2.0 licensing for original project material, development documentation, and cross-platform CI. The five-job hosted matrix passed on Linux/JDK 17, Linux/JDK 21, Windows Maven Wrapper, and DSDL generator/test jobs on both Linux and Windows. This verifies the foundation and bounded DSDL PoC, not Cyphal protocol behavior, actual Java 8 runtime execution, or Embedded Java support. Step 3.2 is complete and integrated through [PR #15](https://github.com/uvv-01/cyphal-j/pull/15); all five CI jobs passed. It implements the transport-neutral CAN frame driver contract and deterministic in-memory bus/driver. See the [CAN driver contract](docs/development/CAN-DRIVER.md), [Step 3.2 implementation report](research/phase-3/step-3.2-can-driver-abstraction.md), and [CI run](https://github.com/uvv-01/cyphal-j/actions/runs/46720640834). Step 3.3 now implements Cyphal/CAN v1.0 29-bit message/service identifier encoding and decoding, including normative example decode fixtures and reserved-bit behavior. See the [identifier guide](docs/development/CYPHAL-CAN-IDENTIFIERS.md), [Step 3.3 report](research/phase-3/step-3.3-can-identifier-encoder-decoder.md), and [ADR-013](design/decisions/ADR-013-cyphal-can-identifier-mapping.md). Step 3.3 is complete and integrated through [PR #17](https://github.com/uvv-01/cyphal-j/pull/17); the five-job CI matrix passed on Linux/JDK 17, Linux/JDK 21, Windows Maven Wrapper, and DSDL generator/test jobs on both Linux and Windows. The merge commit is `8f3f2af39405cc38aec6c5e1c7e848a0b2850877`. No independent physical CAN interoperability or complete transport conformance is claimed. Step 3.4 is complete and integrated through [PR #18](https://github.com/uvv-01/cyphal-j/pull/18). It adds incremental CRC-16/CCITT-FALSE and a per-session modulo-32 outgoing Transfer-ID counter. All five hosted CI jobs passed in [run 46726567071](https://github.com/uvv-01/cyphal-j/actions/runs/46726567071); merge commit `d84cafd1df02096694557c8ceec6baeb6ceac8b6`. See [CRC and Transfer-ID guide](docs/development/CYPHAL-CAN-CRC-TRANSFER-ID.md), [Step 3.4 report](research/phase-3/step-3.4-crc-transfer-id.md), and [ADR-014](design/decisions/ADR-014-cyphal-can-crc-transfer-id.md). Step 3.5 implements Cyphal/CAN transfer framing and segmentation/reassembly. Step 3.6 message publication/subscription is integrated into `main` through PR #21; the equal-timestamp ordering correction is integrated through follow-up PR #22, and hosted CI for the follow-up passed. See the [Step 3.6 report](research/phase-3/step-3.6-message-pub-sub.md) and [message pub/sub guide](docs/development/CYPHAL-CAN-MESSAGE-PUB-SUB.md). Step 3.7 service request/response was subsequently integrated through PR #23. Step 3.8 extends the build-time DSDL generator through the recorded F3–F8 feature work (fixed and bounded variable arrays, nested composites, unions, delimited composites/extents, and service types). These implementation milestones do not establish complete DSDL coverage or full Cyphal conformance. The 0.1.0 release notes describe the separately tagged and published release.
+1. **Protocol semantics remain pure, portable Java 8 (`java.base` only)** with zero reflection, dynamic proxies, or runtime code generation.
+2. **All DSDL schema parsing happens at build time** (`pydsdl` + Jinja2 templates), emitting standalone `.java` classes that encode/decode fields directly via `DsdlBitCodec`.
+3. **Hardware and OS CAN access stay outside the core library** behind a minimal frame-I/O interface (`CanDriver`), enabling deterministic in-memory simulation (`InMemoryCanBus`) and Linux SocketCAN `vcan0` interoperability testing without embedding JNI/native libraries inside the core JAR.
+4. **Concurrency and resource bounds remain explicit**: `CyphalMessageNode` spawns no hidden background threads; callers drive frame reception via `poll()` / `pollAvailable()` and configure hard limits via `CyphalMessageNodeLimits.builder()`.
 
-The reviewed Step 2.6 F1/F2 source package remains under `tools/dsdl-java-poc/`. Its recorded tests establish only the bounded PoC scope, not complete DSDL support, Cyphal conformance, CAN interoperability, or Embedded Java compatibility. See the [Step 2.6 results](research/phase-2/step-2.6-poc-results.md), [Step 3.1.6 report](research/phase-3/step-3.1.6-testing-and-ci-foundation.md), [Step 3.1.9 wrapper/reproducibility report](research/phase-3/step-3.1.9-maven-wrapper-and-cross-platform-reproducibility.md), [Step 3.1.10 final foundation audit](research/phase-3/step-3.1.10-final-foundation-audit.md), [building guide](docs/development/BUILDING.md), [testing guide](docs/development/TESTING.md), [contribution guidelines](CONTRIBUTING.md), and [architecture overview](docs/architecture/overview.md).
+---
 
-## Published release
+## 3. Architecture
 
-**Cyphal-J 0.1.0 is published on Maven Central.** Add it to a Maven project with:
+Cyphal-J separates **build-time DSDL code generation** (Python tooling) from the **runtime Java 8 transport and serialization core**:
+
+```mermaid
+flowchart TD
+    subgraph BuildTime["Build-Time DSDL Code Generation (Python >= 3.9, Not Needed at Runtime)"]
+        DSDL["DSDL Schemas (.dsdl)"] --> GEN["generate.py / cyphal-j-dsdl-gen (pydsdl 1.25.0 + Jinja2 3.1.6)"]
+        GEN --> TYPES["Generated Java 8 DSDL Classes"]
+    end
+
+    subgraph Runtime["Runtime Java 8 Library (java.base Only)"]
+        APP["Application Code"] --> TYPES
+        APP --> NODE["CyphalMessageNode (Pub/Sub, Anonymous TX/RX, Service RPC, Polling)"]
+        TYPES --> CODEC["DsdlBitCodec (LSB-first Bit Packing & Unpacking)"]
+        NODE --> LIMITS["CyphalMessageNodeLimits & CyphalMessageNodeStatistics"]
+        NODE --> XFER["CanTransferCodec, CyphalCanId, Crc16CcittFalse, TransferIdCounter"]
+        XFER --> DRV["CanDriver SPI (CanFrame, CanDriverCapabilities, CanSendResult)"]
+    end
+
+    DRV --> MEM["InMemoryCanDriver / InMemoryCanBus (Implemented & Tested)"]
+    DRV -.-> HW["User / Platform Physical CanDriver (Deferred / External)"]
+```
+
+### Key Runtime Types (`io.github.cyphalj.*`)
+- `io.github.cyphalj.dsdl.DsdlBitCodec` — Bit-level LSB-first serializer/deserializer, round-to-nearest-even IEEE-754 `float16` codec, `float32`/`float64`, and bounded offset reads/writes.
+- `io.github.cyphalj.transport.can.CyphalCanId` — 29-bit extended identifier encoder/decoder for messages, anonymous single-frame messages, and unicast service requests/responses.
+- `io.github.cyphalj.transport.can.Crc16CcittFalse` & `TransferIdCounter` — Transfer CRC-16 (`poly=0x1021, init=0xFFFF`) and modulo-32 sequence tracking (`difference`, `validate`).
+- `io.github.cyphalj.transport.can.CanTransferCodec` — Single-frame and multi-frame encoding/decoding for Classic CAN (`MTU 8`) and CAN FD (`MTU 64` with legal DLC zero-padding).
+- `io.github.cyphalj.transport.can.CyphalMessageNode` — Shared caller-polled node (`AutoCloseable`) managing subscriptions, anonymous single-frame broadcasts (`CyphalMessageNode.anonymous(...)`), unicast service calls (`ServiceCall`), registered service handlers (`ServiceHandler`), priority preemption, duplicate/stale suppression, and bounded session tables.
+- `io.github.cyphalj.transport.can.CanDriver` & `InMemoryCanBus` — Frame-I/O boundary and deterministic in-memory simulation bus for software testing.
+
+See [`docs/architecture/overview.md`](docs/architecture/overview.md) and the ADRs under [`design/decisions/`](design/decisions/) for module boundaries and design rationale.
+
+---
+
+## 4. Implemented Capabilities and Protocol Scope
+
+Every status below reflects direct inspection of `src/main/java/`, `tools/dsdl-java-generator/`, `src/test/`, `tests/`, and `examples/`:
+
+| Capability | Status | Details & Verification Basis |
+| --- | --- | --- |
+| **Cyphal/CAN v1.0 29-bit ID Codec (`CyphalCanId`)** | Implemented & Tested | Message (`0..8191`), anonymous message, unicast service (`0..511`), node IDs `0..127`; enforces transmit-`1`/receive-ignore reserved bits `22..21` and rejects reserved bits `23`/`7` and 11-bit standard frames. |
+| **Transfer Framing (`CanTransferCodec`)** | Implemented & Tested | Single-frame (`0..7` B Classic CAN, `<= 63` B CAN FD) and multi-frame segmentation/reassembly with SOT/EOT/toggle tail bytes, modulo-32 TID, CRC-16/CCITT-FALSE, and legal CAN FD DLC zero-padding. |
+| **Message Pub/Sub (`CyphalMessageNode`)** | Implemented & Tested | Per-subject TX TID counters, per-`(source, subject)` RX deduplication and priority preemption, anonymous single-frame TX/RX (`publishAnonymousMessage`), bounded reorder/assembly slots, idle session/assembly timeouts. |
+| **Service Request/Response (`CyphalMessageNode`)** | Implemented & Tested | Outgoing `callService` (`ServiceCall` with non-blocking `Future<ServiceResponse>`), `registerService`, exact `(server, service, TID)` response matching, unknown-service flood isolation, idle TX session pruning past `transferIdTimeoutNanos`. |
+| **In-Memory Bus & Driver (`InMemoryCanBus`)** | Implemented & Tested | Synchronous fan-out, loopback control, capability checks (`CLASSIC` / `CAN_FD`), bounded RX queue accounting. |
+| **Build-Time DSDL Generator (`tools/dsdl-java-generator/`)** | Implemented & Tested | `bool`, `uint1..64`, `int2..64`, `float16/32/64`, `void1..64`, scalar constants, fixed/variable arrays (`long[]` for integer arrays), nested `@sealed`/`@extent` composites, `@union`, services, `_cj_` identifier collision safety, zero-slice `deserialize(src, off, len)`, `--version-naming {stable,versioned}`. |
+| **Linux `vcan0` Interoperability (`libcanard v4.0.0`)** | Verified Locally on Ubuntu VM | Bidirectional Classic CAN (`6/6` + `9/9`) and CAN FD (`4/4`) suites against pinned `OpenCyphal/libcanard v4.0.0` (`d362f195`). |
+| **Physical CAN / CAN FD Hardware & Transceivers** | Not Implemented / Deferred | Core library includes no physical controller or OS native `CanDriver`; physical CAN/CAN FD hardware driver and hardware interoperability testing are not yet implemented. |
+| **Embedded MCU & Embedded JVM Execution** | Not Implemented / Deferred | Core targets Java 8 bytecode (`java.base` only), but MicroEJ, JamaicaVM, and Liberica MinimalVM targets are only assessed at architecture level ([embedded compatibility assessment](research/phase-5/embedded-java-compatibility-assessment.md)) — unexecuted on hardware. |
+| **Real-Time / Hardware WCET Guarantees** | Not Implemented / Deferred | No hard real-time latency or WCET measurements exist. |
+| **Redundant Transports, PnP Node-ID Allocator, Cyphal v1.1** | Not Implemented | Single-interface Cyphal/CAN v1.0 only; no multi-bus deduplication, no PnP allocator protocol service, and no Cyphal v1.1 wire path exist in code. |
+| **Non-Default DSDL Cast Modes & Runtime DSDL Parser** | Not Implemented | Generated constructors enforce strict `[min, max]` validation (`IllegalArgumentException`); `saturated` / `truncated` cast modes and `>= 65`-bit integer scalars are rejected; DSDL parsing runs only at build time. |
+
+---
+
+## 5. Installation and Quick Start
+
+### Step 1: Declare Dependency in Your Project (Maven Central)
 
 ```xml
 <dependency>
@@ -53,21 +103,169 @@ The reviewed Step 2.6 F1/F2 source package remains under `tools/dsdl-java-poc/`.
 </dependency>
 ```
 
-- [Maven Central artifact](https://central.sonatype.com/artifact/io.github.uvv-01/cyphal-j)
-- [Git tag v0.1.0](https://github.com/uvv-01/cyphal-j/tree/v0.1.0)
-- [Release notes and verification scope](docs/release/RELEASE-0.1.0.md)
+### Step 2: Optional Local Source Installation
 
-The default-branch POM uses `0.1.0-SNAPSHOT` for ongoing development. This is intentional and does not change the immutable published `0.1.0` artifact.
+If you want to build or test local modifications before using them from another Maven project (requires **JDK 17+** for Maven execution while compiling **Java 8** `--release 8` bytecode):
 
-## Research integrity
+```bash
+git clone https://github.com/uvv-01/cyphal-j.git
+cd cyphal-j
+./mvnw --batch-mode --no-transfer-progress install -DskipTests
+```
 
-Design approvals are not implementation evidence. Claims of protocol correctness, interoperability, bounded memory, performance, determinism, and platform support will be made only when supported by reproducible tests and measurements. Cyphal and its specification are not authored or owned by this project; this repository does not imply OpenCyphal endorsement.
+### Step 3: Runnable Two-Node Quick Start (`InMemoryCanBus`)
 
-## Author
+`CyphalMessageNode` uses caller-driven polling (`poll()` / `pollAvailable()`). Always advance polling in your loop while waiting on `ServiceCall.getResponse()` because no background worker thread exists:
 
-Yuvraj Singh
+```java
+import io.github.cyphalj.transport.can.CanDriverCapabilities;
+import io.github.cyphalj.transport.can.CanFrame;
+import io.github.cyphalj.transport.can.CyphalMessageNode;
+import io.github.cyphalj.transport.can.CyphalMessageNodeLimits;
+import io.github.cyphalj.transport.can.InMemoryCanBus;
+import io.github.cyphalj.transport.can.InMemoryCanDriver;
+import io.github.cyphalj.transport.can.MessagePublishResult;
+import io.github.cyphalj.transport.can.ServiceCall;
+import io.github.cyphalj.transport.can.ServiceResponse;
+import java.util.concurrent.TimeUnit;
 
+public final class QuickStartExample {
+    public static void main(String[] args) throws Exception {
+        InMemoryCanBus bus = new InMemoryCanBus();
+        CanDriverCapabilities caps = CanDriverCapabilities.classicAndFd(64);
+        CyphalMessageNodeLimits limits = CyphalMessageNodeLimits.builder()
+                .transferIdTimeoutNanos(TimeUnit.SECONDS.toNanos(2))
+                .incompleteTransferTimeoutNanos(TimeUnit.SECONDS.toNanos(2))
+                .maximumTransferPayloadBytes(4096)
+                .build();
 
-## License
+        try (InMemoryCanDriver driverA = bus.createDriver(caps, 64, false);
+             InMemoryCanDriver driverB = bus.createDriver(caps, 64, false)) {
+            driverA.open();
+            driverB.open();
 
-Original Cyphal-J project materials are licensed under the Apache License 2.0. See [LICENSE](LICENSE) and [Third-Party Notices](THIRD_PARTY_NOTICES.md). Third-party specifications, data-type definitions, dependencies, and trademarks remain subject to their own terms; the project license does not relicense them.
+            try (CyphalMessageNode nodeA = new CyphalMessageNode(driverA, 10, CanFrame.Format.CLASSIC, System::nanoTime, limits);
+                 CyphalMessageNode nodeB = new CyphalMessageNode(driverB, 20, CanFrame.Format.CLASSIC, System::nanoTime, limits);
+                 CyphalMessageNode.Subscription sub = nodeB.subscribe(1000, msg -> {
+                     System.out.println("Received subject=" + msg.getSubjectId()
+                             + " from=" + msg.getSourceNodeId()
+                             + " bytes=" + msg.getPayload().length
+                             + " ts=" + msg.getReceptionTimestampNanos());
+                 });
+                 CyphalMessageNode.ServiceSubscription svc = nodeB.registerService(50, req -> {
+                     byte[] body = req.getPayload();
+                     return new byte[] {(byte) ((body.length > 0 ? body[0] : 0) + 1)};
+                 })) {
+
+                MessagePublishResult pub = nodeA.publishMessage(1000, 3, new byte[] {1, 2, 3});
+                if (!pub.isFullyAcceptedByDriver()) {
+                    throw new IllegalStateException("Publish failed: " + pub.getFailure());
+                }
+                nodeB.pollAvailable();
+
+                ServiceCall call = nodeA.callService(20, 50, 2, new byte[] {41}, TimeUnit.SECONDS.toNanos(1));
+                while (!call.getResponse().isDone()) {
+                    nodeB.pollAvailable();
+                    nodeA.pollAvailable();
+                }
+                ServiceResponse response = call.getResponse().get();
+                System.out.println("Service reply byte[0]=" + (response.getPayload()[0] & 0xFF));
+            }
+        }
+    }
+}
+```
+
+For a complete standalone Maven consumer project using generated DSDL schemas (`acme.SensorReading` and `acme.GetScale`), see [`examples/external-consumer/`](examples/external-consumer/) and [`docs/development/EXTERNAL-CONSUMER.md`](docs/development/EXTERNAL-CONSUMER.md).
+
+---
+
+## 6. Build-Time DSDL Code Generation
+
+DSDL compilation runs exclusively at build time and produces standalone Java 8 classes referencing only `DsdlBitCodec` and `java.base`:
+
+- **Maven Archive Path (Path A):** Unpack `io.github.uvv-01:cyphal-j:0.1.0:zip:dsdl-generator` via `maven-dependency-plugin`, install `requirements.lock` (`pydsdl==1.25.0`, `Jinja2==3.1.6`), and execute `generate.py`:
+  ```bash
+  python3 target/dsdl-generator/generate.py --dsdl src/main/dsdl --out target/generated-sources/dsdl
+  ```
+- **Python CLI Path (Path B):** Install into a Python `>= 3.9` virtual environment (`setuptools>=68` required for source build) and invoke `cyphal-j-dsdl-gen`:
+  ```bash
+  python3 -m pip install ./tools/dsdl-java-generator
+  cyphal-j-dsdl-gen --dsdl src/main/dsdl --out target/generated-sources/dsdl
+  ```
+
+Both paths generate byte-identical `.java` sources. See [`tools/dsdl-java-generator/README.md`](tools/dsdl-java-generator/README.md) for CLI options (`--lookup`, `--version-naming {stable,versioned}`) and exact type mappings.
+
+---
+
+## 7. Building from Source and Running Tests
+
+| Check | Command |
+| --- | --- |
+| Default verify, packaging & `doclint` | `./mvnw --batch-mode --no-transfer-progress clean verify` |
+| Full build with DSDL integration tests | `./mvnw --batch-mode --no-transfer-progress clean verify -Pdsdl-codegen -Ddsdl.python=python3` |
+| Run JUnit suite directly on Java 8 JVM | `./mvnw --batch-mode --no-transfer-progress test -Pdsdl-codegen -Ddsdl.python=python3 -Djvm=/path/to/jdk8/bin/java` |
+| Python DSDL generator unit tests | `(cd tools/dsdl-java-generator && python3 -m unittest discover -s tests -p "test_*.py" -v)` |
+| Python DSDL PoC reference tests | `(cd tools/dsdl-java-poc && python3 -m unittest discover -s tests -p "test_*.py" -v)` |
+| Standalone consumer example | `(cd examples/external-consumer && mvn --batch-mode --no-transfer-progress clean test)` |
+| Local Linux `vcan0` Classic & CAN FD interop | `./tests/interoperability/libcanard-v4/run_interop.sh all`<br>`./tests/conformance/run_phase4_conformance.sh`<br>`./tests/conformance/run_phase4_canfd_conformance.sh` |
+| Verify runtime module dependencies | `jdeps --print-module-deps target/cyphal-j-0.1.0.jar` *(reports `java.base`)* |
+
+- **CI Coverage:** [`.github/workflows/java-ci.yml`](.github/workflows/java-ci.yml) runs default verification, `-Pdsdl-codegen`, `jdeps`, Java 8 major-version `52` verification on JDK 17 & 21, JDK 8 JVM execution, Windows Maven Wrapper verification, DSDL Python suites (Ubuntu & Windows), and `examples/external-consumer/`.
+- **Virtual-CAN Workflow:** [`.github/workflows/vcan-interop.yml`](.github/workflows/vcan-interop.yml) is manual (`workflow_dispatch`) because hosted GitHub Ubuntu Azure kernels frequently omit the `vcan` kernel module; `vcan0` interoperability runs locally on Ubuntu/Linux hosts with `vcan` loaded.
+
+See [`docs/development/BUILDING.md`](docs/development/BUILDING.md) and [`docs/development/TESTING.md`](docs/development/TESTING.md) for full details.
+
+---
+
+## 8. Compatibility, Runtime Boundaries, and Limitations
+
+- **Compiled Target:** Java 8 (`--release 8`, classfile major version `52`); verified locally on OpenJDK 17 (`17.0.21.1+5-LTS`) and BellSoft Liberica JDK 8/17, and on GitHub Actions JDK 8, 17, and 21 (Ubuntu `x86_64` and Windows).
+- **Runtime Dependencies:** `java.base` only (`junit-jupiter` and `jmh-*` are strictly Maven `test` scope and excluded from `cyphal-j-0.1.0.jar`).
+- **Session Limits:** Default node configuration (`CyphalMessageNodeLimits.defaults()`) caps message/service RX session tables (`128`), shared in-flight/buffered transfers (`128`), frames per transfer (`256`), payload size (`16384` B), service TX sessions (`128`, idle-pruned past `2s`), message TX sessions (`128`, idle-pruned past `2s`), and pending service calls (`128`).
+- **Build Reproducibility Caveat:** `<project.build.outputTimestamp>` pins archive timestamps, and clean-clone builds on the same Ubuntu `x86_64` / JDK 17 toolchain match byte-for-byte; cross-OS and cross-JDK-vendor byte-for-byte identity is not claimed.
+
+---
+
+## 9. Repository Structure and Documentation
+
+```text
+cyphal-j/
+├── pom.xml                           # Root Maven build, Java 8 target, -Pdsdl-codegen, -Prelease, Central Publishing
+├── src/
+│   ├── main/java/io/github/cyphalj/  # Pure Java 8 protocol & DSDL runtime core (20 files)
+│   ├── main/assembly/                # Standalone :dsdl-generator ZIP assembly descriptor
+│   ├── test/ & src/dsdl-integration-test/
+│   └── test/resources/spec-vectors/  # Traceable Cyphal/CAN v1.0 wire vectors
+├── tools/
+│   ├── dsdl-java-generator/          # Build-time PyDSDL -> Java 8 generator & CLI package
+│   └── dsdl-java-poc/                # Earlier PoC prototype retained for reference
+├── examples/external-consumer/       # Independent Maven consumer project using custom .dsdl
+├── tests/                            # Linux vcan0 interoperability & conformance harnesses (vs libcanard v4.0.0)
+├── docs/                             # User guides, architecture overview, traceability matrix, release docs
+├── design/decisions/                 # Architecture Decision Records (ADR-008 .. ADR-016)
+└── research/                         # Technical evaluation logs, audit reports & verification evidence
+```
+
+Start with the [Documentation Index](docs/README.md):
+- [Architecture Overview](docs/architecture/overview.md) & [ADRs](design/decisions/)
+- [Installation & External Consumer Guide](docs/development/EXTERNAL-CONSUMER.md)
+- [Building & Packaging Guide](docs/development/BUILDING.md) & [Testing Guide](docs/development/TESTING.md)
+- [CAN Driver Contract](docs/development/CAN-DRIVER.md), [CAN Identifiers](docs/development/CYPHAL-CAN-IDENTIFIERS.md), [Framing](docs/development/CYPHAL-CAN-TRANSFER-FRAMING.md), [CRC & Transfer-ID](docs/development/CYPHAL-CAN-CRC-TRANSFER-ID.md)
+- [Message Pub/Sub Guide](docs/development/CYPHAL-CAN-MESSAGE-PUB-SUB.md) & [Service RPC Guide](docs/development/CYPHAL-CAN-SERVICE-REQUEST-RESPONSE.md)
+- [Cyphal v1.0 Traceability Matrix](docs/development/CYPHAL-V1-TRACEABILITY-MATRIX.md)
+- [Release 0.1.0 Package & Checklists](docs/release/RELEASE-0.1.0.md)
+
+---
+
+## 10. References, Contributing, and License
+
+- **Upstream Ecosystem & References:**
+  - [Cyphal Specification (OpenCyphal, CC BY 4.0)](https://opencyphal.org/specification/Cyphal_Specification.pdf)
+  - [`OpenCyphal/libcanard`](https://github.com/OpenCyphal/libcanard) *(v4.0.0 pinned locally as `vcan0` interop peer)*
+  - [`OpenCyphal/pydsdl`](https://github.com/OpenCyphal/pydsdl) *(build-time DSDL parser)*
+  - [`OpenCyphal/nunavut`](https://github.com/OpenCyphal/nunavut) *(reference OpenCyphal DSDL transpiler)*
+- **Contributing:** See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **Changelog:** See [`CHANGELOG.md`](CHANGELOG.md).
+- **Author:** Yuvraj Singh
+- **License:** Original Cyphal-J project materials are licensed under the **Apache License 2.0** ([`LICENSE`](LICENSE)). Third-party build, test, DSDL tooling, and specification notices are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

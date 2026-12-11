@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cyphal-j-dsdl-generator"
+version = "0.1.0"
+description = "Build-time Cyphal v1.0 DSDL-to-Java 8 code generator for Cyphal-J"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+authors = [
+  { name = "Yuvraj Singh" }
+]
+dependencies = [
+  "pydsdl==1.25.0",
+  "Jinja2==3.1.6",
+  "MarkupSafe==3.0.4",
+]
+
+[project.scripts]
+cyphal-j-dsdl-gen = "cyphal_j_dsdl_gen.generate:main"
+
+[tool.setuptools]
+packages = ["cyphal_j_dsdl_gen"]
+include-package-data = false
+
+[tool.setuptools.package-dir]
+cyphal_j_dsdl_gen = "."
+
+[tool.setuptools.package-data]
+cyphal_j_dsdl_gen = ["templates/*.j2", "requirements.lock", "requirements.in", "README.md"]

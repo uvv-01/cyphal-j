@@ -1,0 +1,5 @@
+# Resolved proof-of-concept dependency set for Yuvraj Singh's Cyphal-J project.
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+nunavut==3.1.1
+pydsdl==1.25.0

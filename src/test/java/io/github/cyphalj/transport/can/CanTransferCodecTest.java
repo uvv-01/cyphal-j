@@ -86,6 +86,29 @@ class CanTransferCodecTest {
                 () -> CanTransferCodec.decode(Arrays.asList(standard)));
     }
 
+    @Test void rejectsEmptyMultiFrameEndFrameEvenWhenPrecedingBytesMatchCrc() {
+        byte[] prefixPayload = new byte[] {1, 2, 3, 4, 5};
+        int crc = Crc16CcittFalse.compute(prefixPayload);
+        byte[] frame0 = new byte[] {1, 2, 3, 4, 5, (byte) ((crc >>> 8) & 0xFF), (byte) (crc & 0xFF), (byte) 0xA0};
+        byte[] emptyEot = new byte[] {(byte) 0x40};
+        assertThrows(IllegalArgumentException.class, () -> CanTransferCodec.decode(Arrays.asList(
+                new CanFrame(CAN_ID, true, CanFrame.Format.CLASSIC, frame0, -1),
+                new CanFrame(CAN_ID, true, CanFrame.Format.CLASSIC, emptyEot, -1))));
+    }
+
+    @Test void frameCountAndMaxEncodedPayloadLengthMatchEncodeForBoundaries() {
+        int[] boundaries = {0, 1, 7, 8, 9, 10, 11, 12, 13, 45, 46, 47, 48, 62, 63, 64, 70, 200};
+        for (int len : boundaries) {
+            for (CanFrame.Format fmt : CanFrame.Format.values()) {
+                List<CanFrame> frames = CanTransferCodec.encode(CAN_ID, fmt, sequence(len), 0);
+                assertEquals(frames.size(), CanTransferCodec.frameCount(fmt, len), "frameCount fmt=" + fmt + " len=" + len);
+                int decodedLen = CanTransferCodec.decode(frames).getPayload().length;
+                assertEquals(decodedLen, CanTransferCodec.maximumEncodedPayloadLength(fmt, len),
+                        "maxEncoded fmt=" + fmt + " len=" + len);
+            }
+        }
+    }
+
     private static byte[] sequence(int length) {
         byte[] out = new byte[length];
         for (int i = 0; i < length; i++) out[i] = (byte) i;

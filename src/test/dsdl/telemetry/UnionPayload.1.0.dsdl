@@ -1,0 +1,5 @@
+@union
+uint8 status_code
+float16[<=4] readings
+TelemetrySample.1.0 snapshot
+@sealed

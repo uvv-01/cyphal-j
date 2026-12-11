@@ -11,6 +11,16 @@ import java.util.List;
 public final class InMemoryCanBus {
     private final List<InMemoryCanDriver> drivers = new ArrayList<InMemoryCanDriver>();
 
+    /**
+     * Creates a closed {@link InMemoryCanDriver} endpoint bound to this bus.
+     * Call {@link InMemoryCanDriver#open()} before transmitting or polling frames.
+     *
+     * @param capabilities immutable frame/identifier capabilities for this driver (non-null)
+     * @param receiveQueueCapacity positive receive queue capacity within {@code capabilities} bounds
+     * @param loopback {@code true} to deliver frames sent by this driver back into its own receive queue
+     * @return new closed driver attached to this bus
+     * @throws IllegalArgumentException if {@code capabilities} is null or capacity is out of bounds
+     */
     public synchronized InMemoryCanDriver createDriver(CanDriverCapabilities capabilities,
                                                         int receiveQueueCapacity,
                                                         boolean loopback) {

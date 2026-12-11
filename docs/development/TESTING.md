@@ -81,21 +81,46 @@ Test reports are written under `target/surefire-reports/`.
 
 Use descriptive test class names ending in `Test`. Keep tests under the same package as the unit under test where package-private access is necessary. Organize by behavior rather than by implementation class when that improves readability.
 
-The planned test source layout is:
+Actual repository test layout:
 
 ```text
-src/test/java/<package-root>/
-  unit/
-  component/
-  integration/
-src/test/resources/
-  spec-vectors/
-  dsdl-fixtures/
-  interoperability/
+src/test/java/
+  build/                            # Java 8 classfile major-version (52) compatibility guard
+  io/github/cyphalj/dsdl/           # DsdlBitCodec unit tests
+  io/github/cyphalj/transport/can/    # IDs, CRC, Transfer-ID, framing, node pub/sub & RPC tests
+src/test/resources/spec-vectors/      # Traceable Cyphal/CAN v1.0 wire vectors
+src/dsdl-integration-test/java/       # Generated DSDL + node transport integration tests (-Pdsdl-codegen)
+tools/dsdl-java-generator/tests/      # Python DSDL generator, collision, versioning & allocation suites
+tools/dsdl-java-poc/tests/            # Historical DSDL PoC verification tests
+examples/external-consumer/           # Standalone external Maven consumer verification project
+tests/interoperability/libcanard-v4/  # Classic CAN Linux vcan0 interoperability harness vs libcanard v4.0.0
+tests/conformance/                    # Phase 4 Classic CAN & CAN FD Linux vcan0 conformance harnesses
 ```
-
-Avoid adding empty directories until the first relevant test or fixture exists.
 
 ## Current coverage boundary
 
-Step 3.2 adds executable frame-model and in-memory driver tests, alongside the Java 8 class-file compatibility guard. These tests validate frame structure, immutable payload handling, driver lifecycle, delivery, loopback, capability rejection and bounded receive queues. They do not validate Cyphal CAN identifiers, transfer framing, CRC, Transfer-ID handling, message/service behavior, physical CAN interoperability or embedded runtime support. Protocol-specific suites are added alongside their corresponding implementation steps.
+Software unit, component, integration, and spec-vector suites validate `CyphalCanId`, `Crc16CcittFalse`, `TransferIdCounter`, `CanTransferCodec` (Classic CAN and CAN FD), `CyphalMessageNode` (pub/sub, anonymous messages, unicast service RPC, session/resource bounds, and priority preemption), `DsdlBitCodec`, generated DSDL round trips, and `JavaCompatibilityTest` (major version `52`). Bidirectional `vcan0` interoperability against `OpenCyphal/libcanard` v4.0.0 is verified locally on Linux. Physical CAN/CAN-FD controller hardware, Embedded JVMs, and hardware WCET remain untested.
+## DSDL Code Generation, Java 8 Execution, and Virtual-CAN Checks
+
+Run build-time DSDL code generation and integration tests:
+
+```sh
+./mvnw --batch-mode --no-transfer-progress clean verify -Pdsdl-codegen -Ddsdl.python=python3
+(cd tools/dsdl-java-generator && python3 -m unittest discover -s tests -p "test_*.py" -v)
+```
+
+Execute the full compiled JUnit suite directly on a Java 8 runtime while using JDK 17+ for Maven itself:
+
+```sh
+./mvnw --batch-mode --no-transfer-progress test -Pdsdl-codegen -Ddsdl.python=python3 -Djvm=/path/to/jdk8/bin/java
+```
+
+Run Linux `vcan0` Classic CAN and CAN FD interoperability against pinned `OpenCyphal/libcanard` v4.0.0 (`d362f195`):
+
+```sh
+./tests/interoperability/libcanard-v4/run_interop.sh all
+./tests/conformance/run_phase4_conformance.sh
+./tests/conformance/run_phase4_canfd_conformance.sh
+```
+
+By default these scripts write transient logs and `candump` traces under each harness `build/` directory so committed evidence under `research/phase-4/evidence*` and `tests/interoperability/libcanard-v4/{results,traces}` is preserved; pass `--update-evidence` only when intentionally refreshing tracked evidence. Note that GitHub-hosted `ubuntu-latest` (Azure kernel) runners frequently omit the `vcan` kernel module, so `.github/workflows/vcan-interop.yml` is manual (`workflow_dispatch`) and live virtual-CAN checks run locally on Linux hosts/VMs with `vcan` enabled.

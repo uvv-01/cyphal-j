@@ -1,0 +1,8 @@
+p4_case_01b (iface=vcan0, tx_rc=0, rx_rc=0)
+--- TX (java/boundary_tx) ---
+JAVA_P4_BOUNDARY_TX_OK count=5
+--- RX (c/boundary_rx) ---
+READY
+LC_BOUNDARY_RX_OK count=5
+--- Frames captured ---
+16 /home/cyphal/projects/cyphal-j/research/phase-4/evidence/p4_case_01b.candump

@@ -1,0 +1,4 @@
+@union
+@sealed
+bool variant
+uint8 tag

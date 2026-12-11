@@ -1,0 +1,8 @@
+p4_case_04 (iface=vcan0, tx_rc=0, rx_rc=0)
+--- TX (c/preempt_tx) ---
+LC_PREEMPT_TX_OK
+--- RX (java/preempt_rx) ---
+READY
+JAVA_P4_PREEMPT_RX_OK order=tid0(prio6),tid1(prio1)
+--- Frames captured ---
+5 /home/cyphal/projects/cyphal-j/research/phase-4/evidence/p4_case_04.candump

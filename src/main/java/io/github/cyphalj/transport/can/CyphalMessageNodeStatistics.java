@@ -60,30 +60,54 @@ public final class CyphalMessageNodeStatistics {
         this.serviceMalformedFrames = serviceMalformedFrames;
     }
 
+    /** @return total CAN frames polled from the driver */
     public long getReceivedFrames() { return receivedFrames; }
+    /** @return total validated message transfers delivered to subject listeners */
     public long getDispatchedTransfers() { return dispatchedTransfers; }
+    /** @return frames dropped due to malformed Cyphal identifiers, tail bytes, or CRC mismatch */
     public long getMalformedFrames() { return malformedFrames; }
+    /** @return message transfers suppressed as duplicate Transfer-IDs within timeout */
     public long getDuplicateTransfers() { return duplicateTransfers; }
+    /** @return message transfers suppressed as stale behind the active session Transfer-ID */
     public long getStaleTransfers() { return staleTransfers; }
-    /** Number of fully reassembled transfers held until earlier session transfers resolve. */
+    /** @return completed message transfers held temporarily behind an earlier in-flight transfer */
     public long getReorderedTransfers() { return reorderedTransfers; }
+    /** @return incomplete message or service assemblies expired by {@code incompleteTransferTimeoutNanos} */
     public long getTimedOutTransfers() { return timedOutTransfers; }
+    /** @return receive sessions or assemblies evicted due to capacity limits */
     public long getEvictedReceiveStates() { return evictedReceiveStates; }
+    /** @return incoming transfers or service responses dropped due to frame/payload/capacity bounds */
     public long getResourceLimitDrops() { return resourceLimitDrops; }
+    /** @return {@link RuntimeException}s caught and isolated from subscriber callbacks */
     public long getCallbackExceptions() { return callbackExceptions; }
+    /** @return frames validly formatted for Cyphal but ignored (unsubscribed subjects or non-local service traffic) */
     public long getIgnoredFrames() { return ignoredFrames; }
+    /** @return current count of active tracked message receive sessions */
     public int getActiveReceiveSessions() { return activeReceiveSessions; }
+    /** @return current count of incomplete multi-frame message and service assemblies */
     public int getInFlightTransfers() { return inFlightTransfers; }
+    /** @return current count of completed message and service-request transfers held pending reordering */
     public int getBufferedTransfers() { return bufferedTransfers; }
+    /** @return current count of pending client service calls awaiting responses */
     public int getPendingServiceRequests() { return pendingServiceRequests; }
+    /** @return total validated service requests dispatched to registered handlers */
     public long getServiceRequestsReceived() { return serviceRequestsReceived; }
+    /** @return total validated service responses matched to pending client calls */
     public long getServiceResponsesReceived() { return serviceResponsesReceived; }
+    /** @return service requests ignored because no handler was registered for their service-ID */
     public long getServiceUnknownRequests() { return serviceUnknownRequests; }
+    /** @return duplicate service requests suppressed on active request sessions */
     public long getServiceDuplicates() { return serviceDuplicates; }
+    /** @return stale service requests suppressed or purged */
     public long getServiceStaleRequests() { return serviceStaleRequests; }
+    /** @return service responses ignored because no matching pending client call existed */
     public long getServiceUnmatchedResponses() { return serviceUnmatchedResponses; }
+    /** @return pending client service calls expired past their configured timeout */
     public long getServiceTimedOut() { return serviceTimedOut; }
+    /** @return service request handler failures (thrown exception, null response, or invalid response length) */
     public long getServiceHandlerExceptions() { return serviceHandlerExceptions; }
+    /** @return service response frame send failures reported by the {@link CanDriver} */
     public long getServiceSendFailures() { return serviceSendFailures; }
+    /** @return malformed service CAN frames dropped prior to completion */
     public long getServiceMalformedFrames() { return serviceMalformedFrames; }
 }

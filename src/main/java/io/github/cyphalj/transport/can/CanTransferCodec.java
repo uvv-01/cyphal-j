@@ -22,8 +22,61 @@ public final class CanTransferCodec {
     private CanTransferCodec() { }
 
     /**
+     * Returns the exact number of Cyphal/CAN frames required to encode a logical
+     * transfer payload of {@code payloadLength} bytes in {@code format}.
+     *
+     * @param format Classic CAN or CAN FD format (non-null)
+     * @param payloadLength non-negative logical transfer payload length in bytes
+     * @return frame count (&gt;= 1)
+     * @throws IllegalArgumentException if {@code format} is null or {@code payloadLength} is negative
+     */
+    public static int frameCount(CanFrame.Format format, int payloadLength) {
+        if (format == null) throw new IllegalArgumentException("format must not be null");
+        if (payloadLength < 0) throw new IllegalArgumentException("payloadLength must not be negative");
+        int mtu = format == CanFrame.Format.CLASSIC ? 8 : 64;
+        int capacity = mtu - 1;
+        if (payloadLength <= capacity) {
+            return 1;
+        }
+        int padding = findMultiFramePadding(payloadLength, capacity, mtu, format);
+        int streamLength = payloadLength + padding + 2;
+        return (streamLength + capacity - 1) / capacity;
+    }
+
+    /**
+     * Returns the maximum wire-decoded payload length (including CAN FD DLC zero padding)
+     * that a valid transfer of up to {@code logicalPayloadBytes} may produce.
+     *
+     * @param format Classic CAN or CAN FD format (non-null)
+     * @param logicalPayloadBytes non-negative logical payload bound in bytes
+     * @return maximum conforming wire payload length in bytes
+     * @throws IllegalArgumentException if {@code format} is null or {@code logicalPayloadBytes} is negative
+     */
+    public static int maximumEncodedPayloadLength(CanFrame.Format format, int logicalPayloadBytes) {
+        if (format == null) throw new IllegalArgumentException("format must not be null");
+        if (logicalPayloadBytes < 0) {
+            throw new IllegalArgumentException("logicalPayloadBytes must not be negative");
+        }
+        if (format == CanFrame.Format.CLASSIC) {
+            return logicalPayloadBytes;
+        }
+        int capacity = 63;
+        if (logicalPayloadBytes <= capacity) {
+            return nextFdLength(logicalPayloadBytes + 1) - 1;
+        }
+        return logicalPayloadBytes + findMultiFramePadding(logicalPayloadBytes, capacity, 64, format);
+    }
+
+    /**
      * Encodes a serialized payload as one or more Cyphal/CAN frames.
-     * Classic CAN uses MTU 8; CAN FD uses MTU 64.
+     * Classic CAN uses MTU 8; CAN FD uses MTU 64 and inserts zero padding to reach a legal DLC.
+     *
+     * @param canIdentifier unsigned 29-bit extended CAN identifier
+     * @param format Classic CAN or CAN FD format (non-null)
+     * @param payload serialized logical transfer payload bytes (non-null)
+     * @param transferId modulo-32 Transfer-ID in {@code [0, 31]}
+     * @return unmodifiable ordered list of encoded CAN frames (with frame timestamp {@code -1})
+     * @throws IllegalArgumentException if any argument is null or out of Cyphal/CAN bounds
      */
     public static List<CanFrame> encode(int canIdentifier, CanFrame.Format format,
                                         byte[] payload, int transferId) {
@@ -73,14 +126,20 @@ public final class CanTransferCodec {
     }
 
     /**
-     * Reassembles a complete transfer. For multi-frame transfers the returned
-     * payload excludes the two CRC bytes but retains CRC-covered trailing zero
-     * padding; DSDL deserializers are expected to tolerate that padding.
+     * Reassembles and validates a complete single-frame or multi-frame Cyphal/CAN transfer.
      *
-     * <p>For CAN FD, the encoder chooses padding before the CRC so the final
-     * frame's data field has an exact legal DLC. The decoder rejects an
-     * impossible/nonconforming final DLC rather than guessing whether bytes
-     * after the CRC are transport padding.</p>
+     * <p>For both single-frame CAN FD transfers (DLC zero-padded past logical length) and
+     * multi-frame transfers (CRC-covered zero padding before the 2-byte CRC), the returned
+     * payload excludes the tail byte and CRC bytes while retaining trailing transport zero padding.
+     * DSDL deserializers and {@link CyphalMessageNode} validate/tolerate that trailing zero padding.</p>
+     *
+     * <p>For multi-frame CAN FD, the encoder selects padding before the CRC so the final frame's data
+     * field matches an exact legal CAN FD DLC. The decoder rejects non-conforming DLCs rather than
+     * guessing padding boundaries.</p>
+     *
+     * @param frames ordered list of frames forming one complete transfer (non-null, non-empty)
+     * @return immutable decoded transfer containing the 29-bit CAN ID, format, Transfer-ID, and payload
+     * @throws IllegalArgumentException if frames are malformed, inconsistent, fail toggle/SOT/EOT checks, or fail CRC
      */
     public static Transfer decode(List<CanFrame> frames) {
         if (frames == null || frames.isEmpty()) {
@@ -126,6 +185,9 @@ public final class CanTransferCodec {
                     throw new IllegalArgumentException("single-frame transfer requires SOT, EOT, and toggle set");
                 }
             } else {
+                if (data.length < 2) {
+                    throw new IllegalArgumentException("multi-frame CAN frame must contain payload or CRC bytes");
+                }
                 if (start != firstFrame) {
                     throw new IllegalArgumentException("invalid start-of-transfer position");
                 }
@@ -204,10 +266,15 @@ public final class CanTransferCodec {
             this.multiFrame = multiFrame;
         }
 
+        /** @return 29-bit extended CAN identifier shared by the transfer's frames */
         public int getCanIdentifier() { return canIdentifier; }
+        /** @return Classic CAN or CAN FD format */
         public CanFrame.Format getFormat() { return format; }
+        /** @return modulo-32 Transfer-ID in {@code [0, 31]} */
         public int getTransferId() { return transferId; }
+        /** @return defensive copy of decoded payload bytes (including any CAN FD trailing zero padding) */
         public byte[] getPayload() { return Arrays.copyOf(payload, payload.length); }
+        /** @return {@code true} if decoded from more than one CAN frame */
         public boolean isMultiFrame() { return multiFrame; }
     }
 }

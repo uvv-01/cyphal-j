@@ -7,7 +7,13 @@ import java.util.Arrays;
  * driver capability validation is performed when the frame is sent or received.
  */
 public final class CanFrame {
-    public enum Format { CLASSIC, FD }
+    /** Physical CAN frame format supported on the bus. */
+    public enum Format {
+        /** Classic CAN 2.0 frame format (8-byte maximum MTU). */
+        CLASSIC,
+        /** CAN FD frame format (64-byte maximum MTU with discrete legal DLC lengths). */
+        FD
+    }
 
     private final int identifier;
     private final boolean extendedIdentifier;
@@ -20,7 +26,8 @@ public final class CanFrame {
      * @param extendedIdentifier true for a 29-bit identifier
      * @param format Classic CAN or CAN FD
      * @param data frame payload (0..8 bytes for Classic; legal CAN FD lengths for FD)
-     * @param timestampNanos timestamp supplied by the adapter, or -1 if unavailable
+     * @param timestampNanos frame timestamp supplied by the adapter, or -1 if unavailable
+     * @throws IllegalArgumentException if arguments violate CAN identifier, payload length, or timestamp bounds
      */
     public CanFrame(int identifier, boolean extendedIdentifier, Format format,
                     byte[] data, long timestampNanos) {
@@ -52,12 +59,25 @@ public final class CanFrame {
                 || length == 24 || length == 32 || length == 48 || length == 64;
     }
 
+    /** @return 11-bit standard or 29-bit extended CAN identifier */
     public int getIdentifier() { return identifier; }
+    /** @return {@code true} for an extended 29-bit CAN identifier */
     public boolean hasExtendedIdentifier() { return extendedIdentifier; }
+    /** @return Classic CAN or CAN FD frame format */
     public Format getFormat() { return format; }
+    /** @return frame data payload length in bytes */
     public int getDataLength() { return data.length; }
+    /** @return defensive copy of frame data payload bytes */
     public byte[] getData() { return Arrays.copyOf(data, data.length); }
+    /**
+     * Returns the raw driver/adapter frame timestamp in nanoseconds, or {@code -1L} if unavailable.
+     * Note that higher-level decoded transfers ({@link CyphalMessage}, {@link ServiceRequest},
+     * {@link ServiceResponse}) expose {@code getReceptionTimestampNanos()} from the node's clock.
+     *
+     * @return frame timestamp in nanoseconds, or {@code -1L} if unavailable
+     */
     public long getTimestampNanos() { return timestampNanos; }
+    /** @return {@code true} if {@link #getTimestampNanos()} is non-negative */
     public boolean hasTimestamp() { return timestampNanos >= 0; }
 
     @Override

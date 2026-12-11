@@ -1,0 +1,1019 @@
+=== ENVIRONMENT ===
+Fri Dec  4 08:52:52 PM UTC 2026
+Linux cyphal-j-ubuntu 7.0.0-44-generic #44~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Tue Nov 10 20:33:11 UTC 2 x86_64 x86_64 x86_64 GNU/Linux
+Architecture:                            x86_64
+CPU(s):                                  4
+On-line CPU(s) list:                     0-3
+Model name:                              13th Gen Intel(R) Core(TM) i5-13420H
+NUMA node0 CPU(s):                       0-3
+openjdk version "17.0.21.1" 2026-11-17
+OpenJDK Runtime Environment (build 17.0.21.1+2-1-24.04.1-Ubuntu)
+OpenJDK 64-Bit Server VM (build 17.0.21.1+2-1-24.04.1-Ubuntu, mixed mode, sharing)
+=== JDEPS ===
+java.base
+
+=== JMH THROUGHPUT + GC ALLOCATION (-Xms256m -Xmx256m -XX:+UseG1GC) ===
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 4 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Throughput, ops/time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecMultiFrame64B
+
+# Run progress: 0.00% complete, ETA 00:00:36
+# Fork: 1 of 1
+# Warmup Iteration   1: 97026.140 ops/s
+# Warmup Iteration   2: 154849.757 ops/s
+Iteration   1: 239293.614 ops/s
+                 gc.alloc.rate:      442.463 MB/sec
+                 gc.alloc.rate.norm: 1944.018 B/op
+                 gc.count:           5.000 counts
+                 gc.time:            116.000 ms
+
+Iteration   2: 226463.343 ops/s
+                 gc.alloc.rate:      416.161 MB/sec
+                 gc.alloc.rate.norm: 1944.024 B/op
+                 gc.count:           3.000 counts
+                 gc.time:            42.000 ms
+
+Iteration   3: 158276.095 ops/s
+                 gc.alloc.rate:      292.726 MB/sec
+                 gc.alloc.rate.norm: 1944.036 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            46.000 ms
+
+Iteration   4: 212063.944 ops/s
+                 gc.alloc.rate:      391.438 MB/sec
+                 gc.alloc.rate.norm: 1944.018 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            96.000 ms
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecMultiFrame64B":
+  209024.249 ±(99.9%) 230134.275 ops/s [Average]
+  (min, avg, max) = (158276.095, 209024.249, 239293.614), stdev = 35613.534
+  CI (99.9%): [≈ 0, 439158.525] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecMultiFrame64B:gc.alloc.rate":
+  385.697 ±(99.9%) 422.540 MB/sec [Average]
+  (min, avg, max) = (292.726, 385.697, 442.463), stdev = 65.389
+  CI (99.9%): [≈ 0, 808.237] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecMultiFrame64B:gc.alloc.rate.norm":
+  1944.024 ±(99.9%) 0.055 B/op [Average]
+  (min, avg, max) = (1944.018, 1944.024, 1944.036), stdev = 0.008
+  CI (99.9%): [1943.969, 1944.079] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecMultiFrame64B:gc.count":
+  14.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (2.000, 3.500, 5.000), stdev = 1.291
+  CI (99.9%): [14.000, 14.000] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecMultiFrame64B:gc.time":
+  300.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (42.000, 75.000, 116.000), stdev = 36.751
+  CI (99.9%): [300.000, 300.000] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 4 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Throughput, ops/time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecSingleFrame7B
+
+# Run progress: 16.67% complete, ETA 00:00:51
+# Fork: 1 of 1
+# Warmup Iteration   1: 1900328.767 ops/s
+# Warmup Iteration   2: 3870030.391 ops/s
+Iteration   1: 3683543.341 ops/s
+                 gc.alloc.rate:      923.046 MB/sec
+                 gc.alloc.rate.norm: 264.002 B/op
+                 gc.count:           6.000 counts
+                 gc.time:            173.000 ms
+
+Iteration   2: 2047159.978 ops/s
+                 gc.alloc.rate:      514.501 MB/sec
+                 gc.alloc.rate.norm: 264.003 B/op
+                 gc.count:           3.000 counts
+                 gc.time:            58.000 ms
+
+Iteration   3: 2276072.484 ops/s
+                 gc.alloc.rate:      563.891 MB/sec
+                 gc.alloc.rate.norm: 264.003 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            106.000 ms
+
+Iteration   4: 3287973.323 ops/s
+                 gc.alloc.rate:      826.316 MB/sec
+                 gc.alloc.rate.norm: 264.002 B/op
+                 gc.count:           5.000 counts
+                 gc.time:            47.000 ms
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecSingleFrame7B":
+  2823687.281 ±(99.9%) 5085152.573 ops/s [Average]
+  (min, avg, max) = (2047159.978, 2823687.281, 3683543.341), stdev = 786932.990
+  CI (99.9%): [≈ 0, 7908839.855] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecSingleFrame7B:gc.alloc.rate":
+  706.938 ±(99.9%) 1284.014 MB/sec [Average]
+  (min, avg, max) = (514.501, 706.938, 923.046), stdev = 198.703
+  CI (99.9%): [≈ 0, 1990.953] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecSingleFrame7B:gc.alloc.rate.norm":
+  264.002 ±(99.9%) 0.004 B/op [Average]
+  (min, avg, max) = (264.002, 264.002, 264.003), stdev = 0.001
+  CI (99.9%): [263.998, 264.006] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecSingleFrame7B:gc.count":
+  18.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (3.000, 4.500, 6.000), stdev = 1.291
+  CI (99.9%): [18.000, 18.000] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecSingleFrame7B:gc.time":
+  384.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (47.000, 96.000, 173.000), stdev = 57.370
+  CI (99.9%): [384.000, 384.000] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 4 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Throughput, ops/time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.dsdlBitCodecRoundTrip
+
+# Run progress: 33.33% complete, ETA 00:00:39
+# Fork: 1 of 1
+# Warmup Iteration   1: 673021.207 ops/s
+# Warmup Iteration   2: 351403.816 ops/s
+Iteration   1: 327536.377 ops/s
+                 gc.alloc.rate:      0.005 MB/sec
+                 gc.alloc.rate.norm: 0.018 B/op
+                 gc.count:           ≈ 0 counts
+
+Iteration   2: 265796.628 ops/s
+                 gc.alloc.rate:      0.006 MB/sec
+                 gc.alloc.rate.norm: 0.022 B/op
+                 gc.count:           ≈ 0 counts
+
+Iteration   3: 287935.913 ops/s
+                 gc.alloc.rate:      0.006 MB/sec
+                 gc.alloc.rate.norm: 0.020 B/op
+                 gc.count:           ≈ 0 counts
+
+Iteration   4: 202330.907 ops/s
+                 gc.alloc.rate:      0.006 MB/sec
+                 gc.alloc.rate.norm: 0.030 B/op
+                 gc.count:           ≈ 0 counts
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.dsdlBitCodecRoundTrip":
+  270899.956 ±(99.9%) 338369.460 ops/s [Average]
+  (min, avg, max) = (202330.907, 270899.956, 327536.377), stdev = 52363.048
+  CI (99.9%): [≈ 0, 609269.416] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.dsdlBitCodecRoundTrip:gc.alloc.rate":
+  0.006 ±(99.9%) 0.001 MB/sec [Average]
+  (min, avg, max) = (0.005, 0.006, 0.006), stdev = 0.001
+  CI (99.9%): [0.005, 0.006] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.dsdlBitCodecRoundTrip:gc.alloc.rate.norm":
+  0.022 ±(99.9%) 0.033 B/op [Average]
+  (min, avg, max) = (0.018, 0.022, 0.030), stdev = 0.005
+  CI (99.9%): [≈ 0, 0.056] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.dsdlBitCodecRoundTrip:gc.count":
+  ≈ 0 counts
+
+
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 4 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Throughput, ops/time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubMultiFrame32B
+
+# Run progress: 50.00% complete, ETA 00:02:43
+# Fork: 1 of 1
+# Warmup Iteration   1: 2374.812 ops/s
+# Warmup Iteration   2: 12284.911 ops/s
+Iteration   1: 17904.964 ops/s
+                 gc.alloc.rate:      52.968 MB/sec
+                 gc.alloc.rate.norm: 3367.418 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            47.000 ms
+
+Iteration   2: 99330.865 ops/s
+                 gc.alloc.rate:      313.502 MB/sec
+                 gc.alloc.rate.norm: 3352.042 B/op
+                 gc.count:           3.000 counts
+                 gc.time:            57.000 ms
+
+Iteration   3: 94129.463 ops/s
+                 gc.alloc.rate:      300.052 MB/sec
+                 gc.alloc.rate.norm: 3352.042 B/op
+                 gc.count:           3.000 counts
+                 gc.time:            70.000 ms
+
+Iteration   4: 97030.939 ops/s
+                 gc.alloc.rate:      309.332 MB/sec
+                 gc.alloc.rate.norm: 3352.032 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            66.000 ms
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubMultiFrame32B":
+  77099.058 ±(99.9%) 255378.291 ops/s [Average]
+  (min, avg, max) = (17904.964, 77099.058, 99330.865), stdev = 39520.073
+  CI (99.9%): [≈ 0, 332477.349] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubMultiFrame32B:gc.alloc.rate":
+  243.964 ±(99.9%) 823.611 MB/sec [Average]
+  (min, avg, max) = (52.968, 243.964, 313.502), stdev = 127.455
+  CI (99.9%): [≈ 0, 1067.574] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubMultiFrame32B:gc.alloc.rate.norm":
+  3355.883 ±(99.9%) 49.690 B/op [Average]
+  (min, avg, max) = (3352.032, 3355.883, 3367.418), stdev = 7.690
+  CI (99.9%): [3306.193, 3405.574] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubMultiFrame32B:gc.count":
+  11.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (1.000, 2.750, 4.000), stdev = 1.258
+  CI (99.9%): [11.000, 11.000] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubMultiFrame32B:gc.time":
+  240.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (47.000, 60.000, 70.000), stdev = 10.231
+  CI (99.9%): [240.000, 240.000] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 4 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Throughput, ops/time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubSingleFrame7B
+
+# Run progress: 66.67% complete, ETA 00:01:28
+# Fork: 1 of 1
+# Warmup Iteration   1: 57486.615 ops/s
+# Warmup Iteration   2: 60354.322 ops/s
+Iteration   1: 305288.026 ops/s
+                 gc.alloc.rate:      345.890 MB/sec
+                 gc.alloc.rate.norm: 1192.014 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            40.000 ms
+
+Iteration   2: 91899.390 ops/s
+                 gc.alloc.rate:      104.053 MB/sec
+                 gc.alloc.rate.norm: 1192.063 B/op
+                 gc.count:           ≈ 0 counts
+
+Iteration   3: 109746.678 ops/s
+                 gc.alloc.rate:      123.858 MB/sec
+                 gc.alloc.rate.norm: 1192.054 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            18.000 ms
+
+Iteration   4: 239725.897 ops/s
+                 gc.alloc.rate:      271.107 MB/sec
+                 gc.alloc.rate.norm: 1192.024 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            24.000 ms
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubSingleFrame7B":
+  186664.998 ±(99.9%) 665133.351 ops/s [Average]
+  (min, avg, max) = (91899.390, 186664.998, 305288.026), stdev = 102930.122
+  CI (99.9%): [≈ 0, 851798.348] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubSingleFrame7B:gc.alloc.rate":
+  211.227 ±(99.9%) 753.955 MB/sec [Average]
+  (min, avg, max) = (104.053, 211.227, 345.890), stdev = 116.675
+  CI (99.9%): [≈ 0, 965.182] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubSingleFrame7B:gc.alloc.rate.norm":
+  1192.039 ±(99.9%) 0.152 B/op [Average]
+  (min, avg, max) = (1192.014, 1192.039, 1192.063), stdev = 0.024
+  CI (99.9%): [1191.887, 1192.191] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubSingleFrame7B:gc.count":
+  7.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (≈ 0, 1.750, 4.000), stdev = 1.708
+  CI (99.9%): [7.000, 7.000] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubSingleFrame7B:gc.time":
+  82.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (≈ 0, 20.500, 40.000), stdev = 16.523
+  CI (99.9%): [82.000, 82.000] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 4 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Throughput, ops/time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.nodeServiceRoundTrip
+
+# Run progress: 83.33% complete, ETA 00:00:37
+# Fork: 1 of 1
+# Warmup Iteration   1: 11796.906 ops/s
+# Warmup Iteration   2: 15465.400 ops/s
+Iteration   1: 21422.269 ops/s
+                 gc.alloc.rate:      47.354 MB/sec
+                 gc.alloc.rate.norm: 2321.707 B/op
+                 gc.count:           ≈ 0 counts
+
+Iteration   2: 33289.023 ops/s
+                 gc.alloc.rate:      70.002 MB/sec
+                 gc.alloc.rate.norm: 2214.426 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            15.000 ms
+
+Iteration   3: 162532.036 ops/s
+                 gc.alloc.rate:      337.682 MB/sec
+                 gc.alloc.rate.norm: 2184.028 B/op
+                 gc.count:           3.000 counts
+                 gc.time:            60.000 ms
+
+Iteration   4: 68191.539 ops/s
+                 gc.alloc.rate:      140.533 MB/sec
+                 gc.alloc.rate.norm: 2184.087 B/op
+                 gc.count:           ≈ 0 counts
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodeServiceRoundTrip":
+  71358.717 ±(99.9%) 413189.446 ops/s [Average]
+  (min, avg, max) = (21422.269, 71358.717, 162532.036), stdev = 63941.524
+  CI (99.9%): [≈ 0, 484548.162] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodeServiceRoundTrip:gc.alloc.rate":
+  148.893 ±(99.9%) 852.764 MB/sec [Average]
+  (min, avg, max) = (47.354, 148.893, 337.682), stdev = 131.966
+  CI (99.9%): [≈ 0, 1001.657] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodeServiceRoundTrip:gc.alloc.rate.norm":
+  2226.062 ±(99.9%) 422.294 B/op [Average]
+  (min, avg, max) = (2184.028, 2226.062, 2321.707), stdev = 65.350
+  CI (99.9%): [1803.768, 2648.356] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodeServiceRoundTrip:gc.count":
+  4.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (≈ 0, 1.000, 3.000), stdev = 1.414
+  CI (99.9%): [4.000, 4.000] (assumes normal distribution)
+
+Secondary result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodeServiceRoundTrip:gc.time":
+  75.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (≈ 0, 18.750, 60.000), stdev = 28.395
+  CI (99.9%): [75.000, 75.000] (assumes normal distribution)
+
+
+# Run complete. Total time: 00:03:16
+
+REMEMBER: The numbers below are just data. To gain reusable insights, you need to follow up on
+why the numbers are the way they are. Use profilers (see -prof, -lprof), design factorial
+experiments, perform baseline and negative tests that provide experimental control, make sure
+the benchmarking environment is safe on JVM/OS/HW level, ask for reviews from the domain experts.
+Do not assume the numbers tell you what you want them to tell.
+
+NOTE: Current JVM experimentally supports Compiler Blackholes, and they are in use. Please exercise
+extra caution when trusting the results, look into the generated code to check the benchmark still
+works, and factor in a small probability of new VM bugs. Additionally, while comparisons between
+different JVMs are already problematic, the performance difference caused by different Blackhole
+modes can be very significant. Please make sure you use the consistent Blackhole mode for comparisons.
+
+Benchmark                                                             Mode  Cnt        Score         Error   Units
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B                     thrpt    4   209024.249 ±  230134.275   ops/s
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:gc.alloc.rate       thrpt    4      385.697 ±     422.540  MB/sec
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:gc.alloc.rate.norm  thrpt    4     1944.024 ±       0.055    B/op
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:gc.count            thrpt    4       14.000                counts
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:gc.time             thrpt    4      300.000                    ms
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B                     thrpt    4  2823687.281 ± 5085152.573   ops/s
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:gc.alloc.rate       thrpt    4      706.938 ±    1284.014  MB/sec
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:gc.alloc.rate.norm  thrpt    4      264.002 ±       0.004    B/op
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:gc.count            thrpt    4       18.000                counts
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:gc.time             thrpt    4      384.000                    ms
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip                             thrpt    4   270899.956 ±  338369.460   ops/s
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip:gc.alloc.rate               thrpt    4        0.006 ±       0.001  MB/sec
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip:gc.alloc.rate.norm          thrpt    4        0.022 ±       0.033    B/op
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip:gc.count                    thrpt    4          ≈ 0                counts
+CyphalJmhBenchmark.nodePubSubMultiFrame32B                           thrpt    4    77099.058 ±  255378.291   ops/s
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:gc.alloc.rate             thrpt    4      243.964 ±     823.611  MB/sec
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:gc.alloc.rate.norm        thrpt    4     3355.883 ±      49.690    B/op
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:gc.count                  thrpt    4       11.000                counts
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:gc.time                   thrpt    4      240.000                    ms
+CyphalJmhBenchmark.nodePubSubSingleFrame7B                           thrpt    4   186664.998 ±  665133.351   ops/s
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:gc.alloc.rate             thrpt    4      211.227 ±     753.955  MB/sec
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:gc.alloc.rate.norm        thrpt    4     1192.039 ±       0.152    B/op
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:gc.count                  thrpt    4        7.000                counts
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:gc.time                   thrpt    4       82.000                    ms
+CyphalJmhBenchmark.nodeServiceRoundTrip                              thrpt    4    71358.717 ±  413189.446   ops/s
+CyphalJmhBenchmark.nodeServiceRoundTrip:gc.alloc.rate                thrpt    4      148.893 ±     852.764  MB/sec
+CyphalJmhBenchmark.nodeServiceRoundTrip:gc.alloc.rate.norm           thrpt    4     2226.062 ±     422.294    B/op
+CyphalJmhBenchmark.nodeServiceRoundTrip:gc.count                     thrpt    4        4.000                counts
+CyphalJmhBenchmark.nodeServiceRoundTrip:gc.time                      thrpt    4       75.000                    ms
+
+=== JMH SAMPLE LATENCY PERCENTILES (microseconds) ===
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 3 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Sampling time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecMultiFrame64B
+
+# Run progress: 0.00% complete, ETA 00:00:30
+# Fork: 1 of 1
+# Warmup Iteration   1: 177.444 ±(99.9%) 78.505 us/op
+# Warmup Iteration   2: 41.314 ±(99.9%) 21.478 us/op
+Iteration   1: 25.161 ±(99.9%) 6.227 us/op
+                 p0.00:   1.492 us/op
+                 p0.50:   5.192 us/op
+                 p0.90:   15.104 us/op
+                 p0.95:   21.184 us/op
+                 p0.99:   545.833 us/op
+                 p0.999:  2268.283 us/op
+                 p0.9999: 19939.597 us/op
+                 p1.00:   25952.256 us/op
+
+Iteration   2: 7.678 ±(99.9%) 5.822 us/op
+                 p0.00:   1.472 us/op
+                 p0.50:   4.360 us/op
+                 p0.90:   4.808 us/op
+                 p0.95:   5.139 us/op
+                 p0.99:   22.428 us/op
+                 p0.999:  139.910 us/op
+                 p0.9999: 14715.003 us/op
+                 p1.00:   39387.136 us/op
+
+Iteration   3: 6.965 ±(99.9%) 0.914 us/op
+                 p0.00:   1.474 us/op
+                 p0.50:   4.544 us/op
+                 p0.90:   4.872 us/op
+                 p0.95:   5.232 us/op
+                 p0.99:   57.974 us/op
+                 p0.999:  563.784 us/op
+                 p0.9999: 1859.144 us/op
+                 p1.00:   1921.024 us/op
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecMultiFrame64B":
+  N = 77144
+  mean =     13.097 ±(99.9%) 3.140 us/op
+
+  Histogram, us/op:
+    [    0.000,  2500.000) = 77116
+    [ 2500.000,  5000.000) = 16
+    [ 5000.000,  7500.000) = 3
+    [ 7500.000, 10000.000) = 2
+    [10000.000, 12500.000) = 0
+    [12500.000, 15000.000) = 1
+    [15000.000, 17500.000) = 2
+    [17500.000, 20000.000) = 0
+    [20000.000, 22500.000) = 0
+    [22500.000, 25000.000) = 1
+    [25000.000, 27500.000) = 1
+    [27500.000, 30000.000) = 0
+    [30000.000, 32500.000) = 0
+    [32500.000, 35000.000) = 1
+    [35000.000, 37500.000) = 0
+
+  Percentiles, us/op:
+      p(0.0000) =      1.472 us/op
+     p(50.0000) =      4.576 us/op
+     p(90.0000) =     13.440 us/op
+     p(95.0000) =     14.812 us/op
+     p(99.0000) =     74.182 us/op
+     p(99.9000) =   1176.054 us/op
+     p(99.9900) =   9805.955 us/op
+     p(99.9990) =  39387.136 us/op
+     p(99.9999) =  39387.136 us/op
+    p(100.0000) =  39387.136 us/op
+
+
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 3 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Sampling time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecSingleFrame7B
+
+# Run progress: 16.67% complete, ETA 00:00:45
+# Fork: 1 of 1
+# Warmup Iteration   1: 2.723 ±(99.9%) 1.883 us/op
+# Warmup Iteration   2: 2.565 ±(99.9%) 1.625 us/op
+Iteration   1: 1.263 ±(99.9%) 1.187 us/op
+                 p0.00:   0.082 us/op
+                 p0.50:   0.244 us/op
+                 p0.90:   0.282 us/op
+                 p0.95:   0.298 us/op
+                 p0.99:   0.510 us/op
+                 p0.999:  62.943 us/op
+                 p0.9999: 3773.699 us/op
+                 p1.00:   8028.160 us/op
+
+Iteration   2: 0.451 ±(99.9%) 0.560 us/op
+                 p0.00:   0.082 us/op
+                 p0.50:   0.244 us/op
+                 p0.90:   0.282 us/op
+                 p0.95:   0.300 us/op
+                 p0.99:   0.458 us/op
+                 p0.999:  25.703 us/op
+                 p0.9999: 132.343 us/op
+                 p1.00:   6422.528 us/op
+
+Iteration   3: 3.350 ±(99.9%) 2.048 us/op
+                 p0.00:   0.082 us/op
+                 p0.50:   0.245 us/op
+                 p0.90:   0.281 us/op
+                 p0.95:   0.302 us/op
+                 p0.99:   1.369 us/op
+                 p0.999:  1114.690 us/op
+                 p0.9999: 4662.253 us/op
+                 p1.00:   5865.472 us/op
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.canTransferCodecSingleFrame7B":
+  N = 92217
+  mean =      1.413 ±(99.9%) 0.677 us/op
+
+  Histogram, us/op:
+    [   0.000,  500.000) = 92174
+    [ 500.000, 1000.000) = 12
+    [1000.000, 1500.000) = 9
+    [1500.000, 2000.000) = 4
+    [2000.000, 2500.000) = 4
+    [2500.000, 3000.000) = 5
+    [3000.000, 3500.000) = 0
+    [3500.000, 4000.000) = 1
+    [4000.000, 4500.000) = 3
+    [4500.000, 5000.000) = 1
+    [5000.000, 5500.000) = 0
+    [5500.000, 6000.000) = 1
+    [6000.000, 6500.000) = 2
+    [6500.000, 7000.000) = 0
+    [7000.000, 7500.000) = 0
+    [7500.000, 8000.000) = 0
+    [8000.000, 8500.000) = 1
+
+  Percentiles, us/op:
+      p(0.0000) =      0.082 us/op
+     p(50.0000) =      0.244 us/op
+     p(90.0000) =      0.282 us/op
+     p(95.0000) =      0.300 us/op
+     p(99.0000) =      0.529 us/op
+     p(99.9000) =     64.734 us/op
+     p(99.9900) =   3467.760 us/op
+     p(99.9990) =   8028.160 us/op
+     p(99.9999) =   8028.160 us/op
+    p(100.0000) =   8028.160 us/op
+
+
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 3 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Sampling time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.dsdlBitCodecRoundTrip
+
+# Run progress: 33.33% complete, ETA 00:00:33
+# Fork: 1 of 1
+# Warmup Iteration   1: 4.572 ±(99.9%) 1.152 us/op
+# Warmup Iteration   2: 2.769 ±(99.9%) 0.730 us/op
+Iteration   1: 2.881 ±(99.9%) 0.494 us/op
+                 p0.00:   0.386 us/op
+                 p0.50:   1.784 us/op
+                 p0.90:   2.008 us/op
+                 p0.95:   2.088 us/op
+                 p0.99:   3.443 us/op
+                 p0.999:  396.202 us/op
+                 p0.9999: 1156.982 us/op
+                 p1.00:   2965.504 us/op
+
+Iteration   2: 3.804 ±(99.9%) 1.718 us/op
+                 p0.00:   0.582 us/op
+                 p0.50:   1.702 us/op
+                 p0.90:   1.748 us/op
+                 p0.95:   1.784 us/op
+                 p0.99:   2.449 us/op
+                 p0.999:  670.500 us/op
+                 p0.9999: 4024.584 us/op
+                 p1.00:   6987.776 us/op
+
+Iteration   3: 4.499 ±(99.9%) 1.247 us/op
+                 p0.00:   0.581 us/op
+                 p0.50:   1.706 us/op
+                 p0.90:   1.768 us/op
+                 p0.95:   1.802 us/op
+                 p0.99:   2.355 us/op
+                 p0.999:  1362.825 us/op
+                 p0.9999: 3043.487 us/op
+                 p1.00:   3690.496 us/op
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.dsdlBitCodecRoundTrip":
+  N = 100268
+  mean =      3.709 ±(99.9%) 0.647 us/op
+
+  Histogram, us/op:
+    [   0.000,  500.000) = 100147
+    [ 500.000, 1000.000) = 52
+    [1000.000, 1500.000) = 26
+    [1500.000, 2000.000) = 16
+    [2000.000, 2500.000) = 6
+    [2500.000, 3000.000) = 12
+    [3000.000, 3500.000) = 5
+    [3500.000, 4000.000) = 2
+    [4000.000, 4500.000) = 1
+    [4500.000, 5000.000) = 0
+    [5000.000, 5500.000) = 0
+    [5500.000, 6000.000) = 0
+    [6000.000, 6500.000) = 0
+
+  Percentiles, us/op:
+      p(0.0000) =      0.386 us/op
+     p(50.0000) =      1.726 us/op
+     p(90.0000) =      1.886 us/op
+     p(95.0000) =      1.998 us/op
+     p(99.0000) =      2.852 us/op
+     p(99.9000) =    652.055 us/op
+     p(99.9900) =   2964.733 us/op
+     p(99.9990) =   6980.096 us/op
+     p(99.9999) =   6987.776 us/op
+    p(100.0000) =   6987.776 us/op
+
+
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 3 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Sampling time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubMultiFrame32B
+
+# Run progress: 50.00% complete, ETA 00:01:28
+# Fork: 1 of 1
+# Warmup Iteration   1: 979.176 ±(99.9%) 136.622 us/op
+# Warmup Iteration   2: 68.011 ±(99.9%) 10.324 us/op
+Iteration   1: 38.928 ±(99.9%) 5.058 us/op
+                 p0.00:   3.496 us/op
+                 p0.50:   21.248 us/op
+                 p0.90:   42.048 us/op
+                 p0.95:   74.138 us/op
+                 p0.99:   486.502 us/op
+                 p0.999:  1755.660 us/op
+                 p0.9999: 11414.418 us/op
+                 p1.00:   15204.352 us/op
+
+Iteration   2: 27.772 ±(99.9%) 6.021 us/op
+                 p0.00:   3.220 us/op
+                 p0.50:   10.096 us/op
+                 p0.90:   27.616 us/op
+                 p0.95:   38.336 us/op
+                 p0.99:   318.075 us/op
+                 p0.999:  1781.137 us/op
+                 p0.9999: 19281.255 us/op
+                 p1.00:   23658.496 us/op
+
+Iteration   3: 14.166 ±(99.9%) 4.484 us/op
+                 p0.00:   3.204 us/op
+                 p0.50:   9.632 us/op
+                 p0.90:   10.336 us/op
+                 p0.95:   12.256 us/op
+                 p0.99:   98.836 us/op
+                 p0.999:  639.332 us/op
+                 p0.9999: 7634.702 us/op
+                 p1.00:   31555.584 us/op
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubMultiFrame32B":
+  N = 65207
+  mean =     24.422 ±(99.9%) 3.064 us/op
+
+  Histogram, us/op:
+    [    0.000,  2500.000) = 65186
+    [ 2500.000,  5000.000) = 10
+    [ 5000.000,  7500.000) = 4
+    [ 7500.000, 10000.000) = 0
+    [10000.000, 12500.000) = 0
+    [12500.000, 15000.000) = 1
+    [15000.000, 17500.000) = 1
+    [17500.000, 20000.000) = 3
+    [20000.000, 22500.000) = 0
+    [22500.000, 25000.000) = 1
+    [25000.000, 27500.000) = 0
+    [27500.000, 30000.000) = 0
+    [30000.000, 32500.000) = 1
+    [32500.000, 35000.000) = 0
+    [35000.000, 37500.000) = 0
+
+  Percentiles, us/op:
+      p(0.0000) =      3.204 us/op
+     p(50.0000) =      9.920 us/op
+     p(90.0000) =     28.224 us/op
+     p(95.0000) =     40.448 us/op
+     p(99.0000) =    185.088 us/op
+     p(99.9000) =   1328.300 us/op
+     p(99.9900) =  13839.106 us/op
+     p(99.9990) =  31555.584 us/op
+     p(99.9999) =  31555.584 us/op
+    p(100.0000) =  31555.584 us/op
+
+
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 3 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Sampling time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubSingleFrame7B
+
+# Run progress: 66.67% complete, ETA 00:00:49
+# Fork: 1 of 1
+# Warmup Iteration   1: 20.083 ±(99.9%) 4.250 us/op
+# Warmup Iteration   2: 7.915 ±(99.9%) 4.416 us/op
+Iteration   1: 7.557 ±(99.9%) 7.959 us/op
+                 p0.00:   0.862 us/op
+                 p0.50:   2.560 us/op
+                 p0.90:   2.664 us/op
+                 p0.95:   2.786 us/op
+                 p0.99:   19.847 us/op
+                 p0.999:  563.063 us/op
+                 p0.9999: 32609.255 us/op
+                 p1.00:   32768.000 us/op
+
+Iteration   2: 4.589 ±(99.9%) 3.461 us/op
+                 p0.00:   0.861 us/op
+                 p0.50:   2.556 us/op
+                 p0.90:   2.648 us/op
+                 p0.95:   2.732 us/op
+                 p0.99:   13.465 us/op
+                 p0.999:  399.139 us/op
+                 p0.9999: 1132.279 us/op
+                 p1.00:   34996.224 us/op
+
+Iteration   3: 5.278 ±(99.9%) 5.194 us/op
+                 p0.00:   0.861 us/op
+                 p0.50:   2.556 us/op
+                 p0.90:   2.656 us/op
+                 p0.95:   2.740 us/op
+                 p0.99:   14.129 us/op
+                 p0.999:  214.992 us/op
+                 p0.9999: 12078.361 us/op
+                 p1.00:   31883.264 us/op
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodePubSubSingleFrame7B":
+  N = 78678
+  mean =      5.554 ±(99.9%) 2.993 us/op
+
+  Histogram, us/op:
+    [    0.000,  2500.000) = 78671
+    [ 2500.000,  5000.000) = 1
+    [ 5000.000,  7500.000) = 0
+    [ 7500.000, 10000.000) = 0
+    [10000.000, 12500.000) = 1
+    [12500.000, 15000.000) = 0
+    [15000.000, 17500.000) = 0
+    [17500.000, 20000.000) = 0
+    [20000.000, 22500.000) = 0
+    [22500.000, 25000.000) = 1
+    [25000.000, 27500.000) = 0
+    [27500.000, 30000.000) = 0
+    [30000.000, 32500.000) = 1
+    [32500.000, 35000.000) = 3
+    [35000.000, 37500.000) = 0
+
+  Percentiles, us/op:
+      p(0.0000) =      0.861 us/op
+     p(50.0000) =      2.556 us/op
+     p(90.0000) =      2.656 us/op
+     p(95.0000) =      2.744 us/op
+     p(99.0000) =     14.656 us/op
+     p(99.9000) =    376.813 us/op
+     p(99.9900) =   1947.342 us/op
+     p(99.9990) =  34996.224 us/op
+     p(99.9999) =  34996.224 us/op
+    p(100.0000) =  34996.224 us/op
+
+
+# JMH version: 1.37
+# VM version: JDK 17.0.21.1, OpenJDK 64-Bit Server VM, 17.0.21.1+2-1-24.04.1-Ubuntu
+# VM invoker: /usr/lib/jvm/java-17-openjdk-amd64/bin/java
+# VM options: -Xms256m -Xmx256m -XX:+UseG1GC
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 3 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Sampling time
+# Benchmark: io.github.cyphalj.bench.CyphalJmhBenchmark.nodeServiceRoundTrip
+
+# Run progress: 83.33% complete, ETA 00:00:21
+# Fork: 1 of 1
+# Warmup Iteration   1: 57.992 ±(99.9%) 21.511 us/op
+# Warmup Iteration   2: 8.488 ±(99.9%) 1.019 us/op
+Iteration   1: 6.528 ±(99.9%) 1.077 us/op
+                 p0.00:   1.540 us/op
+                 p0.50:   4.584 us/op
+                 p0.90:   4.808 us/op
+                 p0.95:   5.048 us/op
+                 p0.99:   27.866 us/op
+                 p0.999:  759.076 us/op
+                 p0.9999: 2788.846 us/op
+                 p1.00:   3223.552 us/op
+
+Iteration   2: 39.297 ±(99.9%) 8.767 us/op
+                 p0.00:   1.540 us/op
+                 p0.50:   4.576 us/op
+                 p0.90:   4.792 us/op
+                 p0.95:   6.990 us/op
+                 p0.99:   977.818 us/op
+                 p0.999:  5205.590 us/op
+                 p0.9999: 13519.136 us/op
+                 p1.00:   19136.512 us/op
+
+Iteration   3: 12.470 ±(99.9%) 2.742 us/op
+                 p0.00:   1.540 us/op
+                 p0.50:   4.560 us/op
+                 p0.90:   4.720 us/op
+                 p0.95:   4.864 us/op
+                 p0.99:   62.184 us/op
+                 p0.999:  1861.034 us/op
+                 p0.9999: 7284.102 us/op
+                 p1.00:   13254.656 us/op
+
+
+
+Result "io.github.cyphalj.bench.CyphalJmhBenchmark.nodeServiceRoundTrip":
+  N = 82220
+  mean =     16.294 ±(99.9%) 2.297 us/op
+
+  Histogram, us/op:
+    [    0.000,  1250.000) = 82004
+    [ 1250.000,  2500.000) = 114
+    [ 2500.000,  3750.000) = 57
+    [ 3750.000,  5000.000) = 19
+    [ 5000.000,  6250.000) = 10
+    [ 6250.000,  7500.000) = 7
+    [ 7500.000,  8750.000) = 4
+    [ 8750.000, 10000.000) = 1
+    [10000.000, 11250.000) = 0
+    [11250.000, 12500.000) = 2
+    [12500.000, 13750.000) = 1
+    [13750.000, 15000.000) = 0
+    [15000.000, 16250.000) = 0
+    [16250.000, 17500.000) = 0
+    [17500.000, 18750.000) = 0
+
+  Percentiles, us/op:
+      p(0.0000) =      1.540 us/op
+     p(50.0000) =      4.568 us/op
+     p(90.0000) =      4.768 us/op
+     p(95.0000) =      5.064 us/op
+     p(99.0000) =    114.479 us/op
+     p(99.9000) =   2709.742 us/op
+     p(99.9900) =   7887.077 us/op
+     p(99.9990) =  19136.512 us/op
+     p(99.9999) =  19136.512 us/op
+    p(100.0000) =  19136.512 us/op
+
+
+# Run complete. Total time: 00:01:57
+
+REMEMBER: The numbers below are just data. To gain reusable insights, you need to follow up on
+why the numbers are the way they are. Use profilers (see -prof, -lprof), design factorial
+experiments, perform baseline and negative tests that provide experimental control, make sure
+the benchmarking environment is safe on JVM/OS/HW level, ask for reviews from the domain experts.
+Do not assume the numbers tell you what you want them to tell.
+
+NOTE: Current JVM experimentally supports Compiler Blackholes, and they are in use. Please exercise
+extra caution when trusting the results, look into the generated code to check the benchmark still
+works, and factor in a small probability of new VM bugs. Additionally, while comparisons between
+different JVMs are already problematic, the performance difference caused by different Blackhole
+modes can be very significant. Please make sure you use the consistent Blackhole mode for comparisons.
+
+Benchmark                                                   Mode     Cnt      Score   Error  Units
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B          sample   77144     13.097 ± 3.140  us/op
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:p0.00    sample              1.472          us/op
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:p0.50    sample              4.576          us/op
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:p0.90    sample             13.440          us/op
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:p0.95    sample             14.812          us/op
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:p0.99    sample             74.182          us/op
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:p0.999   sample           1176.054          us/op
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:p0.9999  sample           9805.955          us/op
+CyphalJmhBenchmark.canTransferCodecMultiFrame64B:p1.00    sample          39387.136          us/op
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B          sample   92217      1.413 ± 0.677  us/op
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:p0.00    sample              0.082          us/op
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:p0.50    sample              0.244          us/op
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:p0.90    sample              0.282          us/op
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:p0.95    sample              0.300          us/op
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:p0.99    sample              0.529          us/op
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:p0.999   sample             64.734          us/op
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:p0.9999  sample           3467.760          us/op
+CyphalJmhBenchmark.canTransferCodecSingleFrame7B:p1.00    sample           8028.160          us/op
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip                  sample  100268      3.709 ± 0.647  us/op
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip:p0.00            sample              0.386          us/op
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip:p0.50            sample              1.726          us/op
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip:p0.90            sample              1.886          us/op
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip:p0.95            sample              1.998          us/op
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip:p0.99            sample              2.852          us/op
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip:p0.999           sample            652.055          us/op
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip:p0.9999          sample           2964.733          us/op
+CyphalJmhBenchmark.dsdlBitCodecRoundTrip:p1.00            sample           6987.776          us/op
+CyphalJmhBenchmark.nodePubSubMultiFrame32B                sample   65207     24.422 ± 3.064  us/op
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:p0.00          sample              3.204          us/op
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:p0.50          sample              9.920          us/op
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:p0.90          sample             28.224          us/op
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:p0.95          sample             40.448          us/op
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:p0.99          sample            185.088          us/op
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:p0.999         sample           1328.300          us/op
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:p0.9999        sample          13839.106          us/op
+CyphalJmhBenchmark.nodePubSubMultiFrame32B:p1.00          sample          31555.584          us/op
+CyphalJmhBenchmark.nodePubSubSingleFrame7B                sample   78678      5.554 ± 2.993  us/op
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:p0.00          sample              0.861          us/op
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:p0.50          sample              2.556          us/op
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:p0.90          sample              2.656          us/op
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:p0.95          sample              2.744          us/op
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:p0.99          sample             14.656          us/op
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:p0.999         sample            376.813          us/op
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:p0.9999        sample           1947.342          us/op
+CyphalJmhBenchmark.nodePubSubSingleFrame7B:p1.00          sample          34996.224          us/op
+CyphalJmhBenchmark.nodeServiceRoundTrip                   sample   82220     16.294 ± 2.297  us/op
+CyphalJmhBenchmark.nodeServiceRoundTrip:p0.00             sample              1.540          us/op
+CyphalJmhBenchmark.nodeServiceRoundTrip:p0.50             sample              4.568          us/op
+CyphalJmhBenchmark.nodeServiceRoundTrip:p0.90             sample              4.768          us/op
+CyphalJmhBenchmark.nodeServiceRoundTrip:p0.95             sample              5.064          us/op
+CyphalJmhBenchmark.nodeServiceRoundTrip:p0.99             sample            114.479          us/op
+CyphalJmhBenchmark.nodeServiceRoundTrip:p0.999            sample           2709.742          us/op
+CyphalJmhBenchmark.nodeServiceRoundTrip:p0.9999           sample           7887.077          us/op
+CyphalJmhBenchmark.nodeServiceRoundTrip:p1.00             sample          19136.512          us/op
+
+=== SUSTAINED 100K TRANSFER HEAP CHECK ===
+Sustained 100000 transfers: beforeGcBytes=1829584 midUsedBytes=82636432 afterGcBytes=1367376 retainedDeltaBytes=-462208 pending=0
