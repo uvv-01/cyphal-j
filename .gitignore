@@ -15,6 +15,7 @@
 
 # Python DSDL tooling environments and caches
 **/.venv/
+**/.venv-pycyphal/
 **/__pycache__/
 *.py[cod]
 
@@ -26,6 +27,7 @@ Thumbs.db
 tests/interoperability/libcanard-v4/build/
 
 tests/conformance/build/
+tests/interoperability/pycyphal/build/
 
 # Independent external consumer build output
 /examples/external-consumer/target/

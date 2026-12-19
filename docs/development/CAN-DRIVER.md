@@ -44,3 +44,5 @@ Create an `InMemoryCanBus`, then create drivers with declared capabilities, boun
 The simulator synchronously fans frames out to open compatible endpoints in registration order. Receive queue overflow drops the newest frame at that endpoint and increments its drop counter. Incompatible frames are rejected and counted. Closing an endpoint unregisters it and clears its pending queue.
 
 This simulator does not emulate arbitration, ACK, retransmission, error frames, bus-off, bit timing, hardware filters, interrupts or electrical faults. Passing its tests is not physical CAN interoperability evidence.
+
+For broadcast messages, `CyphalMessageNode` honors the driver's loopback setting (`InMemoryCanDriver` defaults in tests use `loopback = false`, and SocketCAN `CAN_RAW` disables self-reception by default); when `loopback = true` is explicitly configured on a driver, own published messages are delivered normally, whereas invalid `src == localNodeId` unicast service frames are always ignored per Cyphal Specification v1.0 `§4.1.1.5`.

@@ -4,7 +4,7 @@ This index organizes Cyphal-J's user, architecture, build, and research document
 
 ## Getting Started & Usage
 - [Project README](../README.md) — Overview, implemented scope, architecture, Quick Start, and compatibility summary
-- [External Consumer & Installation Guide](development/EXTERNAL-CONSUMER.md) — Consuming `io.github.uvv-01:cyphal-j:0.1.0` and generating custom DSDL Java classes from an independent Maven project ([`examples/external-consumer/`](../examples/external-consumer/))
+- [External Consumer & Installation Guide](development/EXTERNAL-CONSUMER.md) — Consuming `io.github.uvv-01:cyphal-j:0.2.0` and generating custom DSDL Java classes from an independent Maven project ([`examples/external-consumer/`](../examples/external-consumer/))
 - [Build-Time DSDL Generator Guide](../tools/dsdl-java-generator/README.md) — CLI flags (`--dsdl`, `--lookup`, `--version-naming`), supported DSDL subset, and Python dependency lock (`requirements.lock`)
 
 ## Architecture & Design Decisions
@@ -23,7 +23,7 @@ This index organizes Cyphal-J's user, architecture, build, and research document
 ## Build, Verification & Release
 - [Building & Packaging Guide](development/BUILDING.md) — Toolchains, Maven profiles, reproducibility scope, and local release staging
 - [Testing Guide](development/TESTING.md) — Unit/integration suites, Java 8 runtime verification, Python tests, and Linux `vcan0` harnesses
-- [Release 0.1.0 Package & Checklists](release/RELEASE-0.1.0.md) — Release notes, artifact SHA-256 checksums, tagging, and Maven Central checklists
+- [Release 0.2.0 Package & Verification Summary](release/RELEASE-0.2.0.md) — `0.2.0` release notes, artifact SHA-256 checksums, and verification status (superseding [`RELEASE-0.1.0.md`](release/RELEASE-0.1.0.md))
 - [Contributing Guide](../CONTRIBUTING.md) & [Changelog](../CHANGELOG.md)
 
 ## Research & Audit Records (Historical / Verification Evidence)

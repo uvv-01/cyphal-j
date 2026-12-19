@@ -239,8 +239,15 @@ public final class CanTransferCodec {
     }
 
     private static int nextFdLength(int minimum) {
-        int[] lengths = {0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64};
-        for (int length : lengths) if (length >= minimum) return length;
+        if (minimum <= 0) return 0;
+        if (minimum <= 8) return minimum;
+        if (minimum <= 12) return 12;
+        if (minimum <= 16) return 16;
+        if (minimum <= 20) return 20;
+        if (minimum <= 24) return 24;
+        if (minimum <= 32) return 32;
+        if (minimum <= 48) return 48;
+        if (minimum <= 64) return 64;
         throw new IllegalArgumentException("CAN FD data field exceeds 64 bytes");
     }
 

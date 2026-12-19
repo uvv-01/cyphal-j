@@ -80,6 +80,33 @@ static int check_padded_payload(const uint8_t* got, size_t got_len, const uint8_
     return 0;
 }
 
+static int write_raw_fd_frame(int fd, uint32_t ext_id, const uint8_t* data, uint8_t len) {
+    struct canfd_frame cf;
+    memset(&cf, 0, sizeof(cf));
+    cf.can_id = ext_id | CAN_EFF_FLAG;
+    cf.len = len;
+    cf.flags = CANFD_BRS;
+    if (len > 0 && data != NULL) {
+        memcpy(cf.data, data, len);
+    }
+    if (write(fd, &cf, sizeof(cf)) != (ssize_t) sizeof(cf)) {
+        perror("write(raw canfd)");
+        return -1;
+    }
+    return 0;
+}
+
+static uint16_t crc16_ccitt_false(const uint8_t* data, size_t len) {
+    uint16_t crc = 0xFFFFU;
+    for (size_t i = 0; i < len; i++) {
+        crc ^= (uint16_t) (((uint16_t) data[i]) << 8U);
+        for (int b = 0; b < 8; b++) {
+            crc = (crc & 0x8000U) ? (uint16_t) ((crc << 1U) ^ 0x1021U) : (uint16_t) (crc << 1U);
+        }
+    }
+    return crc;
+}
+
 static int send_fd_transfer(
     int fd,
     struct CanardInstance* ins,
@@ -231,6 +258,222 @@ int main(int argc, char** argv) {
         printf("LC_CANFD_SVC_CLIENT_OK tid=%u req_tx=90 resp_rx=%zu\n",
                 (unsigned) resp.metadata.transfer_id, resp.payload.size);
         mem_free(NULL, resp.payload.allocated_size, resp.payload.data);
+    } else if (strcmp(mode, "fd_anon_tx") == 0) {
+        ins.node_id = CANARD_NODE_ID_UNSET;
+        uint8_t buf[63];
+        fill_pattern(buf, 63, 31);
+        struct CanardTransferMetadata meta = { CanardPriorityFast, CanardTransferKindMessage, 1401U, CANARD_NODE_ID_UNSET, 0 };
+        if (send_fd_transfer(fd, &ins, mem, &meta, buf, 63) != 0) return 1;
+        printf("LC_CANFD_ANON_TX_OK len=63\n");
+    } else if (strcmp(mode, "fd_anon_rx") == 0) {
+        struct CanardRxSubscription sub;
+        canardRxSubscribe(&ins, CanardTransferKindMessage, 1401U, 64U, 2000000ULL, &sub);
+        printf("READY\n"); fflush(stdout);
+        struct CanardRxTransfer tr;
+        if (rx_wait_fd(fd, &ins, 10000, &tr) != 0) return 1;
+        uint8_t exp[63]; fill_pattern(exp, 63, 41);
+        if (tr.metadata.remote_node_id != CANARD_NODE_ID_UNSET ||
+            check_padded_payload((const uint8_t*) tr.payload.data, tr.payload.size, exp, 63) != 0) {
+            mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+            return 1;
+        }
+        mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+        printf("LC_CANFD_ANON_RX_OK remote_node_id=%u len=63\n", (unsigned) tr.metadata.remote_node_id);
+    } else if (strcmp(mode, "fd_adversarial_tx") == 0) {
+        uint32_t valid_id = (3U << 26U) | (3U << 21U) | (1402U << 8U) | 17U;
+        // 1. reserved bit 23 set in CAN FD frame
+        uint8_t sf[12]; memset(sf, 0, sizeof(sf)); sf[0] = 0x5A; sf[11] = 0xE0;
+        if (write_raw_fd_frame(fd, valid_id | (1U << 23U), sf, 12) != 0) return 1;
+        // 2. 0-byte empty CAN FD frame
+        if (write_raw_fd_frame(fd, valid_id, NULL, 0) != 0) return 1;
+        // 3. truncated non-final FD frame (32B < 64B, SOT=1, EOT=0, toggle=1)
+        uint8_t trunc32[32]; fill_pattern(trunc32, 31, 5); trunc32[31] = 0xA0;
+        if (write_raw_fd_frame(fd, valid_id, trunc32, 32) != 0) return 1;
+        // 4. single-frame FD with toggle=0 (0xC0)
+        uint8_t bad_tog[12]; memset(bad_tog, 0, sizeof(bad_tog)); bad_tog[0] = 0x11; bad_tog[11] = 0xC0;
+        if (write_raw_fd_frame(fd, valid_id, bad_tog, 12) != 0) return 1;
+        // 5. multi-frame FD with corrupted CRC on TID=1
+        uint8_t bad_f0[64]; fill_pattern(bad_f0, 63, 7); bad_f0[63] = 0xA1;
+        uint8_t bad_f1[12]; memset(bad_f1, 0, sizeof(bad_f1)); bad_f1[0] = 0xAA; bad_f1[11] = 0x41;
+        if (write_raw_fd_frame(fd, valid_id, bad_f0, 64) != 0) return 1;
+        if (write_raw_fd_frame(fd, valid_id, bad_f1, 12) != 0) return 1;
+        // 6. valid-CRC 71-byte FD transfer with non-zero byte at index 70 (past Java limit 70 -> resourceLimitDrop)
+        uint8_t f0[64]; uint8_t pl71[71]; fill_pattern(pl71, 71, 8); pl71[70] = 0x5A;
+        memcpy(f0, pl71, 63); f0[63] = 0xA2;
+        uint8_t pad_tail[16]; memset(pad_tail, 0, sizeof(pad_tail));
+        memcpy(pad_tail, pl71 + 63, 8); // bytes 63..70
+        uint8_t crc_input[76]; memset(crc_input, 0, sizeof(crc_input));
+        memcpy(crc_input, pl71, 71); // 5 zero pad bytes -> 76 bytes before CRC (63 + 8 + 5 + 2 + 1 = 79 -> 16B second frame)
+        uint16_t crc = crc16_ccitt_false(crc_input, 76);
+        pad_tail[13] = (uint8_t) (crc >> 8U);
+        pad_tail[14] = (uint8_t) (crc & 0xFFU);
+        pad_tail[15] = 0x42; // EOT=1, toggle=0, TID=2
+        if (write_raw_fd_frame(fd, valid_id, f0, 64) != 0) return 1;
+        if (write_raw_fd_frame(fd, valid_id, pad_tail, 16) != 0) return 1;
+        usleep(5000);
+        // 7. Genuine 70-byte multi-frame FD transfer on TID=9 (matches Java limit 70)
+        uint8_t good70[70]; fill_pattern(good70, 70, 77);
+        struct CanardTransferMetadata meta = { CanardPriorityFast, CanardTransferKindMessage, 1402U, CANARD_NODE_ID_UNSET, 9 };
+        if (send_fd_transfer(fd, &ins, mem, &meta, good70, 70) != 0) return 1;
+        printf("LC_CANFD_ADVERSARIAL_TX_OK\n");
+    } else if (strcmp(mode, "fd_adversarial_rx") == 0) {
+        struct CanardRxSubscription sub;
+        canardRxSubscribe(&ins, CanardTransferKindMessage, 1402U, 70U, 2000000ULL, &sub);
+        printf("READY\n"); fflush(stdout);
+        struct CanardRxTransfer tr;
+        if (rx_wait_fd(fd, &ins, 10000, &tr) != 0) return 1;
+        uint8_t exp[70]; fill_pattern(exp, 70, 77);
+        if (tr.metadata.transfer_id != 9 ||
+            check_padded_payload((const uint8_t*) tr.payload.data, tr.payload.size, exp, 70) != 0) {
+            fprintf(stderr, "FD adversarial RX mismatch: tid=%u len=%zu\n",
+                    (unsigned) tr.metadata.transfer_id, tr.payload.size);
+            mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+            return 1;
+        }
+        mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+        printf("LC_CANFD_ADVERSARIAL_RX_OK recovered_tid=9 len=70\n");
+    } else if (strcmp(mode, "fd_rollover_tx") == 0) {
+        for (int i = 0; i < 35; i++) {
+            uint8_t buf[80];
+            size_t len = (i % 2 == 0) ? 12U : 80U;
+            fill_pattern(buf, len, (uint8_t) i);
+            struct CanardTransferMetadata meta = { CanardPriorityNominal, CanardTransferKindMessage, 1406U, CANARD_NODE_ID_UNSET, (uint8_t) (i & 31) };
+            if (send_fd_transfer(fd, &ins, mem, &meta, buf, len) != 0) return 1;
+            usleep(1500);
+        }
+        printf("LC_CANFD_ROLLOVER_TX_OK count=35\n");
+    } else if (strcmp(mode, "fd_rollover_rx") == 0) {
+        struct CanardRxSubscription sub;
+        canardRxSubscribe(&ins, CanardTransferKindMessage, 1406U, 128U, 2000000ULL, &sub);
+        printf("READY\n"); fflush(stdout);
+        for (int i = 0; i < 35; i++) {
+            struct CanardRxTransfer tr;
+            if (rx_wait_fd(fd, &ins, 10000, &tr) != 0) return 1;
+            size_t len = (i % 2 == 0) ? 12U : 80U;
+            uint8_t exp[80]; fill_pattern(exp, len, (uint8_t) i);
+            if (tr.metadata.transfer_id != (uint8_t) (i & 31) ||
+                check_padded_payload((const uint8_t*) tr.payload.data, tr.payload.size, exp, len) != 0) {
+                fprintf(stderr, "FD Rollover RX mismatch at %d: tid=%u len=%zu\n", i, tr.metadata.transfer_id, tr.payload.size);
+                mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+                return 1;
+            }
+            mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+        }
+        printf("LC_CANFD_ROLLOVER_RX_OK count=35\n");
+    } else if (strcmp(mode, "fd_preempt_tx") == 0) {
+        uint8_t low_pl[140]; fill_pattern(low_pl, 140, 42);
+        uint8_t high_pl[80]; fill_pattern(high_pl, 80, 99);
+        struct CanardTxQueue q = canardTxInit(64, CANARD_MTU_CAN_FD, mem);
+        struct CanardTransferMetadata m_low = { CanardPrioritySlow, CanardTransferKindMessage, 1403U, CANARD_NODE_ID_UNSET, 0 };
+        struct CanardTransferMetadata m_high = { CanardPriorityImmediate, CanardTransferKindMessage, 1403U, CANARD_NODE_ID_UNSET, 1 };
+        uint64_t t = now_usec();
+        canardTxPush(&q, &ins, t + 2000000ULL, &m_low, (struct CanardPayload){ 140, low_pl }, t, NULL);
+        struct CanardTxQueueItem* first_low = canardTxPeek(&q);
+        write_raw_fd_frame(fd, first_low->frame.extended_can_id, first_low->frame.payload.data, (uint8_t) first_low->frame.payload.size);
+        canardTxPop(&q, first_low); canardTxFree(&q, &ins, first_low);
+        usleep(2000);
+        canardTxPush(&q, &ins, t + 2000000ULL, &m_high, (struct CanardPayload){ 80, high_pl }, t, NULL);
+        struct CanardTxQueueItem* it = NULL;
+        while ((it = canardTxPeek(&q)) != NULL) {
+            write_raw_fd_frame(fd, it->frame.extended_can_id, it->frame.payload.data, (uint8_t) it->frame.payload.size);
+            canardTxPop(&q, it); canardTxFree(&q, &ins, it);
+            usleep(1000);
+        }
+        printf("LC_CANFD_PREEMPT_TX_OK\n");
+    } else if (strcmp(mode, "fd_xsub_preempt_rx") == 0) {
+        struct CanardRxSubscription sub_low, sub_high;
+        canardRxSubscribe(&ins, CanardTransferKindMessage, 1403U, 256U, 2000000ULL, &sub_low);
+        canardRxSubscribe(&ins, CanardTransferKindMessage, 1404U, 256U, 2000000ULL, &sub_high);
+        printf("READY\n"); fflush(stdout);
+        struct CanardRxTransfer t1, t2;
+        if (rx_wait_fd(fd, &ins, 10000, &t1) != 0) return 1;
+        if (rx_wait_fd(fd, &ins, 10000, &t2) != 0) return 1;
+        uint8_t exp_high[80]; fill_pattern(exp_high, 80, 99);
+        uint8_t exp_low[140]; fill_pattern(exp_low, 140, 42);
+        if (t1.metadata.port_id != 1404U ||
+            check_padded_payload((const uint8_t*) t1.payload.data, t1.payload.size, exp_high, 80) != 0) {
+            mem_free(NULL, t1.payload.allocated_size, t1.payload.data);
+            mem_free(NULL, t2.payload.allocated_size, t2.payload.data);
+            return 1;
+        }
+        if (t2.metadata.port_id != 1403U ||
+            check_padded_payload((const uint8_t*) t2.payload.data, t2.payload.size, exp_low, 140) != 0) {
+            mem_free(NULL, t1.payload.allocated_size, t1.payload.data);
+            mem_free(NULL, t2.payload.allocated_size, t2.payload.data);
+            return 1;
+        }
+        mem_free(NULL, t1.payload.allocated_size, t1.payload.data);
+        mem_free(NULL, t2.payload.allocated_size, t2.payload.data);
+        printf("LC_CANFD_XSUB_PREEMPT_RX_OK order=1404(prio1,80B),1403(prio6,140B)\n");
+    } else if (strcmp(mode, "fd_tid_policy_tx") == 0) {
+        uint8_t buf[10]; memset(buf, 0xA5, sizeof(buf));
+        struct CanardTransferMetadata m0 = { CanardPriorityNominal, CanardTransferKindMessage, 1405U, CANARD_NODE_ID_UNSET, 0 };
+        struct CanardTransferMetadata m15 = { CanardPriorityNominal, CanardTransferKindMessage, 1405U, CANARD_NODE_ID_UNSET, 15 };
+        struct CanardTransferMetadata m16 = { CanardPriorityNominal, CanardTransferKindMessage, 1405U, CANARD_NODE_ID_UNSET, 16 };
+        struct CanardTransferMetadata m31 = { CanardPriorityNominal, CanardTransferKindMessage, 1405U, CANARD_NODE_ID_UNSET, 31 };
+        buf[0] = 0x10; if (send_fd_transfer(fd, &ins, mem, &m0, buf, 10) != 0) return 1;
+        usleep(15000);
+        buf[0] = 0x11; if (send_fd_transfer(fd, &ins, mem, &m15, buf, 10) != 0) return 1;
+        usleep(350000);
+        buf[0] = 0x20; if (send_fd_transfer(fd, &ins, mem, &m0, buf, 10) != 0) return 1;
+        usleep(15000);
+        buf[0] = 0x21; if (send_fd_transfer(fd, &ins, mem, &m0, buf, 10) != 0) return 1;
+        usleep(15000);
+        buf[0] = 0x22; if (send_fd_transfer(fd, &ins, mem, &m16, buf, 10) != 0) return 1;
+        usleep(15000);
+        buf[0] = 0x23; if (send_fd_transfer(fd, &ins, mem, &m31, buf, 10) != 0) return 1;
+        usleep(350000);
+        buf[0] = 0x30; if (send_fd_transfer(fd, &ins, mem, &m16, buf, 10) != 0) return 1;
+        usleep(350000);
+        buf[0] = 0x31; if (send_fd_transfer(fd, &ins, mem, &m31, buf, 10) != 0) return 1;
+        usleep(350000);
+        buf[0] = 0x32; if (send_fd_transfer(fd, &ins, mem, &m31, buf, 10) != 0) return 1;
+        usleep(350000);
+        buf[0] = 0x33; if (send_fd_transfer(fd, &ins, mem, &m0, buf, 10) != 0) return 1;
+        printf("LC_CANFD_TID_POLICY_TX_OK sent=10\n");
+    } else if (strcmp(mode, "fd_tid_policy_lc_rx") == 0) {
+        struct CanardRxSubscription sub;
+        canardRxSubscribe(&ins, CanardTransferKindMessage, 1405U, 64U, 200000ULL, &sub);
+        printf("READY\n"); fflush(stdout);
+        const uint8_t expected_tids[9] = { 0, 15, 0, 16, 31, 16, 31, 31, 0 };
+        for (size_t i = 0; i < 9; i++) {
+            struct CanardRxTransfer tr;
+            if (rx_wait_fd(fd, &ins, 10000, &tr) != 0) return 1;
+            if (tr.metadata.transfer_id != expected_tids[i]) {
+                fprintf(stderr, "FD libcanard tid_policy mismatch at %zu: expected=%u got=%u\n",
+                        i, expected_tids[i], tr.metadata.transfer_id);
+                mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+                return 1;
+            }
+            mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+        }
+        printf("LC_CANFD_TID_POLICY_RX_OK accepted=0,15,0,16,31,16,31,31,0\n");
+    } else if (strcmp(mode, "fd_edge_tx") == 0) {
+        const size_t sizes[4] = { 0, 1, 63, 64 };
+        for (size_t i = 0; i < 4; i++) {
+            uint8_t buf[64]; fill_pattern(buf, sizes[i], (uint8_t) (i + 5));
+            struct CanardTransferMetadata meta = { CanardPriorityFast, CanardTransferKindMessage, 1407U, CANARD_NODE_ID_UNSET, (uint8_t) i };
+            if (send_fd_transfer(fd, &ins, mem, &meta, buf, sizes[i]) != 0) return 1;
+            usleep(2000);
+        }
+        printf("LC_CANFD_EDGE_TX_OK sizes=0,1,63,64\n");
+    } else if (strcmp(mode, "fd_edge_rx") == 0) {
+        struct CanardRxSubscription sub;
+        canardRxSubscribe(&ins, CanardTransferKindMessage, 1407U, 128U, 2000000ULL, &sub);
+        printf("READY\n"); fflush(stdout);
+        const size_t sizes[4] = { 0, 1, 63, 64 };
+        for (size_t i = 0; i < 4; i++) {
+            struct CanardRxTransfer tr;
+            if (rx_wait_fd(fd, &ins, 10000, &tr) != 0) return 1;
+            uint8_t exp[64]; fill_pattern(exp, sizes[i], (uint8_t) (i + 15));
+            if (tr.metadata.transfer_id != (uint8_t) i ||
+                check_padded_payload((const uint8_t*) tr.payload.data, tr.payload.size, exp, sizes[i]) != 0) {
+                mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+                return 1;
+            }
+            mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+        }
+        printf("LC_CANFD_EDGE_RX_OK sizes=0,1,63,64\n");
     } else {
         fprintf(stderr, "Unknown mode: %s\n", mode);
         close(fd);

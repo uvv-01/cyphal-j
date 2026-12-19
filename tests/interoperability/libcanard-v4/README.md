@@ -57,3 +57,7 @@ sudo ip link delete vcan0
 ## Scope Boundary
 
 Passing Cases A–F establishes Classic CAN (`MTU=8`) single-frame/multi-frame message pub/sub and v1.0 service request/response wire interoperability between unmodified `CyphalMessageNode` and pinned `libcanard v4.0.0` over Linux `vcan0`. It does not verify CAN FD, full Cyphal conformance, physical CAN hardware, or real-time/embedded JVM performance.
+
+## Phase 4 Extended Conformance & Transfer-ID Policy Note
+
+Additional Classic CAN (`p4_case_01a..07`, `11` cases) and CAN FD (`p4_fd_case_01..10b`, `15` cases) suites against pinned `libcanard v4.0.0` live in [`../../conformance/README.md`](../../conformance/README.md). In particular, `p4_case_07` directly compares Cyphal-J's intentional half-modulo window (`1..15` forward accepted, `16..31` stale within `transferIdTimeoutNanos`) against `libcanard`'s single-interface `rxComputeTransferIDDifference(expected, rx) > 1` rule over live `vcan0`.

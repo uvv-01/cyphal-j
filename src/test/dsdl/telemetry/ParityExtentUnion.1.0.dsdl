@@ -1,0 +1,6 @@
+@union
+uint8 u8_val
+uint64 u64_val
+bool[9] flags9
+uint16[<=4] vla16
+@extent 32 * 8

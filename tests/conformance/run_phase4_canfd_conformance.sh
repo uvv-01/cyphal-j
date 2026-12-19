@@ -16,12 +16,30 @@ fi
 IFACE="${VCAN_IFACE:-vcan0}"
 LIBCANARD_DIR="${LIBCANARD_DIR:-$REPO_ROOT/../libcanard}"
 
-ACTUAL_SHA="$(git -C "$LIBCANARD_DIR" rev-parse HEAD)"
-if [ "$ACTUAL_SHA" != "d362f195c074f37056dfe5aef33e4558da3cd53a" ]; then
-  echo "ERROR: Unexpected libcanard commit $ACTUAL_SHA" >&2
+for cmd in gcc java javac candump git ip; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "ERROR: Required tool '$cmd' not found on PATH." >&2
+    exit 1
+  fi
+done
+if [ ! -f "$LIBCANARD_DIR/libcanard/canard.c" ]; then
+  cat >&2 <<EOF
+ERROR: Pinned OpenCyphal libcanard v4.0.0 not found at $LIBCANARD_DIR.
+Clone it adjacent to this repository or set LIBCANARD_DIR:
+  git clone https://github.com/OpenCyphal/libcanard.git "$LIBCANARD_DIR"
+  git -C "$LIBCANARD_DIR" checkout --detach d362f195c074f37056dfe5aef33e4558da3cd53a
+EOF
   exit 1
 fi
-ip link show "$IFACE" >/dev/null 2>&1
+ACTUAL_SHA="$(git -C "$LIBCANARD_DIR" rev-parse HEAD)"
+if [ "$ACTUAL_SHA" != "d362f195c074f37056dfe5aef33e4558da3cd53a" ]; then
+  echo "ERROR: Unexpected libcanard commit $ACTUAL_SHA (expected d362f195c074f37056dfe5aef33e4558da3cd53a)" >&2
+  exit 1
+fi
+ip link show "$IFACE" >/dev/null 2>&1 || {
+  echo "ERROR: SocketCAN interface '$IFACE' not found. Setup: sudo modprobe vcan && sudo ip link add dev $IFACE type vcan && sudo ip link set dev $IFACE mtu 72 && sudo ip link set up $IFACE" >&2
+  exit 1
+}
 
 mkdir -p "$BUILD_DIR/classes" "$EVIDENCE_DIR"
 cd "$REPO_ROOT"
@@ -129,5 +147,83 @@ run_fd_pair p4_fd_case_01 java fd_msg_rx c fd_msg_tx
 run_fd_pair p4_fd_case_02 c fd_msg_rx java fd_msg_tx
 run_fd_pair p4_fd_case_03 c fd_svc_server java fd_svc_client
 run_fd_pair p4_fd_case_04 java fd_svc_server c fd_svc_client
+run_fd_pair p4_fd_case_05a java fd_anon_rx c fd_anon_tx
+run_fd_pair p4_fd_case_05b c fd_anon_rx java fd_anon_tx
+run_fd_pair p4_fd_case_06 java fd_adversarial_rx c fd_adversarial_tx
+run_fd_pair p4_fd_case_06b c fd_adversarial_rx java fd_adversarial_tx
+
+
+run_fd_tid_policy() {
+  local case_id="p4_fd_case_09"
+  local trace="$EVIDENCE_DIR/${case_id}.candump"
+  local log="$EVIDENCE_DIR/${case_id}.log"
+  local j_out="$BUILD_DIR/${case_id}_java_rx.out"
+  local c_out="$BUILD_DIR/${case_id}_lc_rx.out"
+  local tx_out="$BUILD_DIR/${case_id}_tx.out"
+  local j_fifo="$BUILD_DIR/${case_id}_java.fifo"
+  local c_fifo="$BUILD_DIR/${case_id}_c.fifo"
+  rm -f "$trace" "$log" "$j_out" "$c_out" "$tx_out" "$j_fifo" "$c_fifo"
+  mkfifo "$j_fifo" "$c_fifo"
+
+  candump -L "$IFACE" > "$trace" 2>/dev/null &
+  local candump_pid=$!
+  sleep 0.15
+
+  java -cp "$CP" io.github.cyphalj.conformance.fd.Phase4CanFdRunner "$IFACE" "$BUILD_DIR/canfd_bridge" fd_tid_policy_rx > "$j_fifo" 2>&1 &
+  local j_pid=$!
+  "$BUILD_DIR/canfd_peer" "$IFACE" fd_tid_policy_lc_rx > "$c_fifo" 2>&1 &
+  local c_pid=$!
+
+  exec 3<"$j_fifo"
+  exec 4<"$c_fifo"
+  wait_ready /dev/fd/3 "${case_id}_java_rx"
+  wait_ready /dev/fd/4 "${case_id}_lc_rx"
+  cat <&3 > "$j_out" &
+  local j_drain=$!
+  cat <&4 > "$c_out" &
+  local c_drain=$!
+
+  local tx_rc=0
+  "$BUILD_DIR/canfd_peer" "$IFACE" fd_tid_policy_tx > "$tx_out" 2>&1 || tx_rc=$?
+
+  local j_rc=0 c_rc=0
+  wait "$j_pid" || j_rc=$?
+  wait "$c_pid" || c_rc=$?
+  wait "$j_drain" "$c_drain" || true
+  exec 3<&-
+  exec 4<&-
+  rm -f "$j_fifo" "$c_fifo"
+  sleep 0.15
+  kill "$candump_pid" >/dev/null 2>&1 || true
+  wait "$candump_pid" >/dev/null 2>&1 || true
+
+  {
+    echo "$case_id (iface=$IFACE, format=CAN_FD, tx_rc=$tx_rc, java_rx_rc=$j_rc, lc_rx_rc=$c_rc)"
+    echo "--- TX (c/fd_tid_policy_tx) ---"
+    cat "$tx_out"
+    echo "--- Cyphal-J RX (half-modulo policy) ---"
+    echo "READY"
+    cat "$j_out"
+    echo "--- libcanard RX (diff>1 policy) ---"
+    echo "READY"
+    cat "$c_out"
+    echo "--- Frames captured ---"
+    wc -l "$trace"
+  } | tee "$log"
+
+  if [ "$tx_rc" -ne 0 ] || [ "$j_rc" -ne 0 ] || [ "$c_rc" -ne 0 ]; then
+    echo "$case_id: FAIL" >&2
+    exit 1
+  fi
+  echo "$case_id: PASS"
+}
+
+run_fd_pair p4_fd_case_07a java fd_rollover_rx c fd_rollover_tx
+run_fd_pair p4_fd_case_07b c fd_rollover_rx java fd_rollover_tx
+run_fd_pair p4_fd_case_08a java fd_preempt_rx c fd_preempt_tx
+run_fd_pair p4_fd_case_08b c fd_xsub_preempt_rx java fd_xsub_preempt_tx
+run_fd_tid_policy
+run_fd_pair p4_fd_case_10a java fd_edge_rx c fd_edge_tx
+run_fd_pair p4_fd_case_10b c fd_edge_rx java fd_edge_tx
 
 echo "ALL PHASE 4 CAN FD VCAN0 CASES PASSED"

@@ -1,0 +1,7 @@
+@union
+bool flag
+int13 signed_val
+uint5[3] packed_u5
+ParityExtentChild.1.0 child
+uint16[<=3] items
+@sealed

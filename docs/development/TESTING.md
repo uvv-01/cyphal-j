@@ -94,12 +94,18 @@ tools/dsdl-java-generator/tests/      # Python DSDL generator, collision, versio
 tools/dsdl-java-poc/tests/            # Historical DSDL PoC verification tests
 examples/external-consumer/           # Standalone external Maven consumer verification project
 tests/interoperability/libcanard-v4/  # Classic CAN Linux vcan0 interoperability harness vs libcanard v4.0.0
+tests/interoperability/pycyphal/      # Pinned PyCyphal v1.27.1 vector generator & live Classic/FD vcan0 harness
 tests/conformance/                    # Phase 4 Classic CAN & CAN FD Linux vcan0 conformance harnesses
 ```
 
 ## Current coverage boundary
 
-Software unit, component, integration, and spec-vector suites validate `CyphalCanId`, `Crc16CcittFalse`, `TransferIdCounter`, `CanTransferCodec` (Classic CAN and CAN FD), `CyphalMessageNode` (pub/sub, anonymous messages, unicast service RPC, session/resource bounds, and priority preemption), `DsdlBitCodec`, generated DSDL round trips, and `JavaCompatibilityTest` (major version `52`). Bidirectional `vcan0` interoperability against `OpenCyphal/libcanard` v4.0.0 is verified locally on Linux. Physical CAN/CAN-FD controller hardware, Embedded JVMs, and hardware WCET remain untested.
+Software unit, component, integration, and spec-vector suites validate `CyphalCanId`, `Crc16CcittFalse`, `TransferIdCounter`, `CanTransferCodec` (Classic CAN and CAN FD), `CyphalMessageNode` (pub/sub, anonymous messages, unicast service RPC, session/resource bounds, and priority preemption), `DsdlBitCodec`, generated DSDL round trips, and `JavaCompatibilityTest` (major version `52`). Bidirectional `vcan0` interoperability against both `OpenCyphal/libcanard` v4.0.0 and `PyCyphal` v1.27.1 is verified locally on Linux.
+
+- **Verified (software, `vcan0`, & ARM64 QEMU):** Java unit/component/stress suites (`124` default / `129` `-Pdsdl-codegen`), `libcanard v4.0.0` Step 3.9 (`A..F`) + Classic/FD conformance (`p4_case_01a..07`, `p4_fd_case_01..10b`), `PyCyphal v1.27.1` oracle vectors (`29` canonical + `14` negative/policy) + `23` `pydsdl`/`Nunavut` DSDL parity vectors + live `vcan0` Classic/FD cases (`pyc_cl_01..12`, `pyc_fd_01..06`), and ARM64 QEMU (`Liberica JRE 8` & `JDK 17 MinimalVM`).
+- **Partially verified:** Burst-loss `>=16` consecutive transfers inside `transferIdTimeoutNanos` (intentional half-modulo stale rejection differs from `libcanard`/`PyCyphal` single-interface `diff>1` policy), loopback-dependent self-source messages, manual `workflow_dispatch` `vcan0` CI.
+- **Unverified:** Physical CAN/CAN-FD controller hardware, CAN FD `BRS`/`ESI` hardware timing, physical embedded ARM64/MCU boards, `MicroEJ`/`JamaicaVM`, and hardware WCET.
+- **Unsupported:** Cyphal v1.1 wire format, redundant CAN transports, Plug-and-Play node-ID allocation, DSDL `truncated`/`saturated` cast-mode clamping/wrapping, `>=65`-bit integers.
 ## DSDL Code Generation, Java 8 Execution, and Virtual-CAN Checks
 
 Run build-time DSDL code generation and integration tests:
@@ -121,6 +127,7 @@ Run Linux `vcan0` Classic CAN and CAN FD interoperability against pinned `OpenCy
 ./tests/interoperability/libcanard-v4/run_interop.sh all
 ./tests/conformance/run_phase4_conformance.sh
 ./tests/conformance/run_phase4_canfd_conformance.sh
+./tests/interoperability/pycyphal/run_pycyphal_interop.sh
 ```
 
 By default these scripts write transient logs and `candump` traces under each harness `build/` directory so committed evidence under `research/phase-4/evidence*` and `tests/interoperability/libcanard-v4/{results,traces}` is preserved; pass `--update-evidence` only when intentionally refreshing tracked evidence. Note that GitHub-hosted `ubuntu-latest` (Azure kernel) runners frequently omit the `vcan` kernel module, so `.github/workflows/vcan-interop.yml` is manual (`workflow_dispatch`) and live virtual-CAN checks run locally on Linux hosts/VMs with `vcan` enabled.

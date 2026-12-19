@@ -548,8 +548,11 @@ public final class CyphalMessageNode implements AutoCloseable {
             }
             Optional<CanFrame> next = driver.poll();
             long now = clock.getAsLong();
-            List<Delivery> deliveries = new ArrayList<Delivery>();
-            List<Runnable> serviceDispatches;
+            boolean hasFrame = next.isPresent();
+            Delivery singleDelivery = null;
+            List<Delivery> deliveries = null;
+            List<Runnable> serviceDispatches = null;
+            boolean hasPendingDeliveries;
             synchronized (receiveLock) {
                 if (closed) return false;
                 if (hasClockValue && now - lastClockValue < 0) {
@@ -558,29 +561,60 @@ public final class CyphalMessageNode implements AutoCloseable {
                 lastClockValue = now;
                 hasClockValue = true;
                 long observationOrder = receiveObservationOrder;
-                if (next.isPresent()) {
+                if (hasFrame) {
                     receivedFrames++;
                     observationOrder = ++receiveObservationOrder;
                 }
-                pruneExpired(now);
-            synchronized (txSessions) {
-                pruneIdleTxSessionsLocked(now);
-            }
-                pruneServiceState(now);
-                if (next.isPresent()) {
-                    Delivery delivery = acceptFrame(next.get(), now, observationOrder);
-                    if (delivery != null) deliveries.add(delivery);
+                if (!rxSessions.isEmpty()) {
+                    pruneExpired(now);
                 }
-                releaseUnblockedTransfers();
-                releaseServiceTransfers();
-                deliveries.addAll(deferredDeliveries);
-                deferredDeliveries.clear();
-                serviceDispatches = new ArrayList<Runnable>(serviceTasks);
-                serviceTasks.clear();
+                synchronized (txSessions) {
+                    if (!txSessions.isEmpty()) {
+                        pruneIdleTxSessionsLocked(now);
+                    }
+                }
+                pruneServiceState(now);
+                Delivery immediateDelivery = hasFrame
+                        ? acceptFrame(next.get(), now, observationOrder)
+                        : null;
+                if (bufferedTransfers > 0) {
+                    if (!rxSessions.isEmpty()) {
+                        releaseUnblockedTransfers();
+                    }
+                    if (!serviceRxSessions.isEmpty()) {
+                        releaseServiceTransfers();
+                    }
+                }
+                if (immediateDelivery != null) {
+                    if (deferredDeliveries.isEmpty()) {
+                        singleDelivery = immediateDelivery;
+                    } else {
+                        deliveries = new ArrayList<Delivery>(1 + deferredDeliveries.size());
+                        deliveries.add(immediateDelivery);
+                        deliveries.addAll(deferredDeliveries);
+                        deferredDeliveries.clear();
+                    }
+                } else if (!deferredDeliveries.isEmpty()) {
+                    if (deferredDeliveries.size() == 1) {
+                        singleDelivery = deferredDeliveries.get(0);
+                    } else {
+                        deliveries = new ArrayList<Delivery>(deferredDeliveries);
+                    }
+                    deferredDeliveries.clear();
+                }
+                hasPendingDeliveries = singleDelivery != null || deliveries != null || !callbackQueue.isEmpty();
+                if (!serviceTasks.isEmpty()) {
+                    serviceDispatches = new ArrayList<Runnable>(serviceTasks);
+                    serviceTasks.clear();
+                }
             }
-            dispatchAll(deliveries);
-            dispatchServiceTasks(serviceDispatches);
-            return next.isPresent();
+            if (hasPendingDeliveries) {
+                dispatchAll(singleDelivery, deliveries);
+            }
+            if (serviceDispatches != null) {
+                dispatchServiceTasks(serviceDispatches);
+            }
+            return hasFrame;
         }
     }
 
@@ -673,13 +707,14 @@ public final class CyphalMessageNode implements AutoCloseable {
                 }
                 try {
                     CanTransferCodec.Transfer transfer = CanTransferCodec.decode(Collections.singletonList(frame));
-                    if (validateRxPayload(frame.getFormat(), transfer.getPayload()) == null) {
+                    byte[] payload = validateRxPayload(frame.getFormat(), transfer.getPayload());
+                    if (payload == null) {
                         resourceLimitDrops++;
                         return null;
                     }
                     dispatchedTransfers++;
                     return new Delivery(new CyphalMessage(id.getSubjectId(), -1, id.getPriority(),
-                            transfer.getTransferId(), now, true, transfer.getPayload()),
+                            transfer.getTransferId(), now, true, payload),
                             new ArrayList<Consumer<CyphalMessage>>(listeners));
                 } catch (IllegalArgumentException ex) {
                     malformedFrames++;
@@ -1161,31 +1196,39 @@ public final class CyphalMessageNode implements AutoCloseable {
     }
 
     private void pruneServiceState(long now) {
-        Iterator<Map.Entry<ServiceRxKey, ServiceRxSession>> it = serviceRxSessions.entrySet().iterator();
-        while (it.hasNext()) {
-            ServiceRxSession s = it.next().getValue();
-            Iterator<Map.Entry<Integer, ServiceAssembly>> assemblies = s.assemblies.entrySet().iterator();
-            while (assemblies.hasNext()) {
-                ServiceAssembly a = assemblies.next().getValue();
-                if (elapsedMoreThan(now, a.firstNanos, limits.getIncompleteTransferTimeoutNanos())) {
-                    assemblies.remove(); inFlightTransfers--; timedOutTransfers++;
+        if (!serviceRxSessions.isEmpty()) {
+            Iterator<Map.Entry<ServiceRxKey, ServiceRxSession>> it = serviceRxSessions.entrySet().iterator();
+            while (it.hasNext()) {
+                ServiceRxSession s = it.next().getValue();
+                if (!s.assemblies.isEmpty()) {
+                    Iterator<Map.Entry<Integer, ServiceAssembly>> assemblies = s.assemblies.entrySet().iterator();
+                    while (assemblies.hasNext()) {
+                        ServiceAssembly a = assemblies.next().getValue();
+                        if (elapsedMoreThan(now, a.firstNanos, limits.getIncompleteTransferTimeoutNanos())) {
+                            assemblies.remove(); inFlightTransfers--; timedOutTransfers++;
+                        }
+                    }
+                }
+                if (s.lastTransferId >= 0 && elapsedMoreThan(now, s.lastTimestamp, limits.getTransferIdTimeoutNanos()))
+                    s.lastTransferId = -1;
+                if (s.lastTransferId < 0 && s.assemblies.isEmpty() && s.pending.isEmpty()) it.remove();
+            }
+        }
+        if (!pendingCalls.isEmpty()) {
+            Iterator<Map.Entry<ServicePendingKey, PendingCall>> pending = pendingCalls.entrySet().iterator();
+            while (pending.hasNext()) {
+                Map.Entry<ServicePendingKey, PendingCall> e = pending.next();
+                PendingCall call = e.getValue();
+                if (call.armed && elapsedMoreThan(now, call.startedNanos, call.timeoutNanos)) {
+                    final CompletableFuture<ServiceResponse> future = call.future;
+                    pending.remove(); serviceTimedOut++;
+                    serviceTasks.add(new Runnable() { @Override public void run() { future.completeExceptionally(new TimeoutException("service response timed out")); } });
                 }
             }
-            if (s.lastTransferId >= 0 && elapsedMoreThan(now, s.lastTimestamp, limits.getTransferIdTimeoutNanos()))
-                s.lastTransferId = -1;
-            if (s.lastTransferId < 0 && s.assemblies.isEmpty() && s.pending.isEmpty()) it.remove();
         }
-        Iterator<Map.Entry<ServicePendingKey, PendingCall>> pending = pendingCalls.entrySet().iterator();
-        while (pending.hasNext()) {
-            Map.Entry<ServicePendingKey, PendingCall> e = pending.next();
-            PendingCall call = e.getValue();
-            if (call.armed && elapsedMoreThan(now, call.startedNanos, call.timeoutNanos)) {
-                final CompletableFuture<ServiceResponse> future = call.future;
-                pending.remove(); serviceTimedOut++;
-                serviceTasks.add(new Runnable() { @Override public void run() { future.completeExceptionally(new TimeoutException("service response timed out")); } });
-            }
+        if (!serviceTxSessions.isEmpty()) {
+            pruneIdleServiceTxSessionsLocked(now);
         }
-        pruneIdleServiceTxSessionsLocked(now);
     }
 
     private void pruneIdleServiceTxSessionsLocked(long now) {
@@ -1523,14 +1566,16 @@ public final class CyphalMessageNode implements AutoCloseable {
         Iterator<Map.Entry<SessionKey, RxSession>> sessions = rxSessions.entrySet().iterator();
         while (sessions.hasNext()) {
             RxSession session = sessions.next().getValue();
-            Iterator<Map.Entry<Integer, Assembly>> assemblies = session.assemblies.entrySet().iterator();
-            while (assemblies.hasNext()) {
-                Assembly assembly = assemblies.next().getValue();
-                if (elapsedMoreThan(now, assembly.firstFrameNanos,
-                        limits.getIncompleteTransferTimeoutNanos())) {
-                    assemblies.remove();
-                    inFlightTransfers--;
-                    timedOutTransfers++;
+            if (!session.assemblies.isEmpty()) {
+                Iterator<Map.Entry<Integer, Assembly>> assemblies = session.assemblies.entrySet().iterator();
+                while (assemblies.hasNext()) {
+                    Assembly assembly = assemblies.next().getValue();
+                    if (elapsedMoreThan(now, assembly.firstFrameNanos,
+                            limits.getIncompleteTransferTimeoutNanos())) {
+                        assemblies.remove();
+                        inFlightTransfers--;
+                        timedOutTransfers++;
+                    }
                 }
             }
             if (session.lastAcceptedTransferId >= 0
@@ -1576,9 +1621,13 @@ public final class CyphalMessageNode implements AutoCloseable {
         }
     }
 
-    private void dispatchAll(List<Delivery> deliveries) {
+    private void dispatchAll(Delivery singleDelivery, List<Delivery> deliveries) {
         synchronized (receiveLock) {
-            callbackQueue.addAll(deliveries);
+            if (singleDelivery != null) {
+                callbackQueue.add(singleDelivery);
+            } else if (deliveries != null && !deliveries.isEmpty()) {
+                callbackQueue.addAll(deliveries);
+            }
             if (dispatchingCallbacks) return;
             dispatchingCallbacks = true;
         }

@@ -1103,6 +1103,116 @@ class CyphalServiceRequestResponseTest {
         }
     }
 
+    @Test
+    void serviceRequestHalfModuloBoundariesAndPostTimeoutRecoveryFromZero() throws Exception {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver driver = new TestDriver(-1);
+        CyphalMessageNode server = new CyphalMessageNode(driver, SERVER, CanFrame.Format.CLASSIC,
+                now::get, limitsBuilder(100, 100, 8, 8, 16, 128, 8).build());
+        List<Integer> acceptedTids = new ArrayList<Integer>();
+        server.registerService(SERVICE, req -> {
+            acceptedTids.add(req.getTransferId());
+            return new byte[] {(byte) req.getTransferId()};
+        });
+
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 0, new byte[] {1});
+        now.set(10);
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 1, new byte[] {2});
+        server.pollAvailable();
+        assertEquals(Arrays.asList(0, 1), acceptedTids);
+
+        now.set(200);
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 0, new byte[] {3});
+        now.set(210);
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 15, new byte[] {4});
+        server.pollAvailable();
+        assertEquals(Arrays.asList(0, 1, 0, 15), acceptedTids);
+
+        now.set(400);
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 0, new byte[] {5});
+        server.pollAvailable();
+        now.set(410);
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 16, new byte[] {6});
+        now.set(420);
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 31, new byte[] {7});
+        now.set(430);
+        enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, 0, new byte[] {8});
+        server.pollAvailable();
+        assertEquals(Arrays.asList(0, 1, 0, 15, 0), acceptedTids);
+        assertEquals(2, server.getStatistics().getServiceStaleRequests());
+        assertEquals(1, server.getStatistics().getServiceDuplicates());
+
+        int[] postTimeout = {16, 31, 0, 1, 15};
+        long t = 550;
+        for (int i = 0; i < postTimeout.length; i++) {
+            t += 200;
+            now.set(t);
+            enqueueRequest(driver, CLIENT, SERVER, SERVICE, 3, postTimeout[i], new byte[] {(byte) (20 + i)});
+            server.pollAvailable();
+        }
+        assertEquals(Arrays.asList(0, 1, 0, 15, 0, 16, 31, 0, 1, 15), acceptedTids);
+        assertEquals(10, server.getStatistics().getServiceRequestsReceived());
+        assertEquals(2, server.getStatistics().getServiceStaleRequests());
+        assertEquals(1, server.getStatistics().getServiceDuplicates());
+        server.close();
+    }
+
+    @Test
+    void multiClientConcurrentServiceRequestsOutOfOrderResponsesAndCapacityRecovery() throws Exception {
+        AtomicLong now = new AtomicLong(0);
+        TestDriver clientDriver = new TestDriver(-1);
+        CyphalMessageNode client = new CyphalMessageNode(clientDriver, CLIENT, CanFrame.Format.CLASSIC,
+                now::get, limitsBuilder(100, 100, 8, 8, 16, 256, 4).build());
+
+        ServiceCall c0 = client.callService(SERVER, SERVICE, 3, new byte[] {10}, 50);
+        ServiceCall c1 = client.callService(SERVER, SERVICE, 3, new byte[] {11}, 50);
+        ServiceCall c2 = client.callService(SERVER, SERVICE, 3, new byte[] {12}, 50);
+        ServiceCall c3 = client.callService(SERVER, SERVICE, 3, new byte[] {13}, 50);
+        ServiceCall overflow = client.callService(SERVER, SERVICE, 3, new byte[] {14}, 50);
+        assertEquals(ServiceCall.Status.CAPACITY_EXHAUSTED, overflow.getStatus());
+        assertEquals(4, client.getStatistics().getPendingServiceRequests());
+
+        enqueueResponse(clientDriver, SERVER, SERVICE, CLIENT, 2, 31, new byte[] {99});
+        enqueueResponse(clientDriver, SERVER + 5, SERVICE, CLIENT, 2, 0, new byte[] {98});
+        enqueueResponse(clientDriver, SERVER, SERVICE, CLIENT, 2, 3, new byte[] {103});
+        enqueueResponse(clientDriver, SERVER, SERVICE, CLIENT, 2, 1, new byte[] {101});
+        enqueueResponse(clientDriver, SERVER, SERVICE, CLIENT, 2, 0, new byte[] {100});
+        enqueueResponse(clientDriver, SERVER, SERVICE, CLIENT, 2, 2, new byte[] {102});
+        enqueueResponse(clientDriver, SERVER, SERVICE, CLIENT, 2, 2, new byte[] {102});
+        client.pollAvailable();
+
+        assertArrayEquals(new byte[] {100}, c0.getResponse().get().getPayload());
+        assertArrayEquals(new byte[] {101}, c1.getResponse().get().getPayload());
+        assertArrayEquals(new byte[] {102}, c2.getResponse().get().getPayload());
+        assertArrayEquals(new byte[] {103}, c3.getResponse().get().getPayload());
+        assertEquals(3, client.getStatistics().getServiceUnmatchedResponses());
+        assertEquals(0, client.getStatistics().getPendingServiceRequests());
+
+        ServiceCall t0 = client.callService(SERVER, SERVICE, 3, new byte[] {20}, 20);
+        ServiceCall t1 = client.callService(SERVER, SERVICE, 3, new byte[] {21}, 20);
+        ServiceCall t2 = client.callService(SERVER, SERVICE, 3, new byte[] {22}, 20);
+        ServiceCall t3 = client.callService(SERVER, SERVICE, 3, new byte[] {23}, 20);
+        assertEquals(4, t0.getTransferId());
+        assertEquals(7, t3.getTransferId());
+        now.set(25);
+        client.poll();
+        assertEquals(0, client.getStatistics().getPendingServiceRequests());
+        assertEquals(4, client.getStatistics().getServiceTimedOut());
+        assertThrows(ExecutionException.class, () -> t0.getResponse().get());
+        assertThrows(ExecutionException.class, () -> t1.getResponse().get());
+        assertThrows(ExecutionException.class, () -> t2.getResponse().get());
+        assertThrows(ExecutionException.class, () -> t3.getResponse().get());
+
+        ServiceCall recovered = client.callService(SERVER, SERVICE, 3, new byte[] {30}, 50);
+        assertEquals(ServiceCall.Status.ACCEPTED, recovered.getStatus());
+        assertEquals(8, recovered.getTransferId());
+        enqueueResponse(clientDriver, SERVER, SERVICE, CLIENT, 3, 8, new byte[] {108});
+        client.pollAvailable();
+        assertArrayEquals(new byte[] {108}, recovered.getResponse().get().getPayload());
+        assertEquals(0, client.getStatistics().getPendingServiceRequests());
+        client.close();
+    }
+
     private static CyphalMessageNodeLimits.Builder limitsBuilder(long transferTimeout, long incompleteTimeout,
                                                                 int sessions, int inFlight, int frames,
                                                                 int bytes, int pendingRequests) {

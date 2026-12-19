@@ -1,0 +1,19 @@
+uint1 u1
+int2 i2
+int5 i5
+bool[9] flags9
+int7 i7
+int13 i13
+uint5[3] u5_arr
+int9[3] i9_arr
+void1
+uint8 u8
+int8 i8
+uint32 u32
+int32 i32
+uint64 u64
+int64 i64
+uint16[<=4] u16_vla
+int13[<=3] i13_vla
+bool[<=10] bool_vla
+@sealed

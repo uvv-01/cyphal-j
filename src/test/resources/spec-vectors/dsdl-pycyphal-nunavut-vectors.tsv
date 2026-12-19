@@ -1,0 +1,25 @@
+# Generated independently with pycyphal==1.27.1, nunavut==2.3.1, pydsdl==1.25.0
+id	type	mode	outcome	spec_json	wire_hex
+DSDL-BITS-MINMAX-1	ParityBitsInts	PARITY	ACCEPT	{"u1":1,"i2":-2,"i5":-16,"flags9":[true,false,true,false,true,true,false,false,true],"i7":-64,"i13":-4096,"u5_arr":[0,17,31],"i9_arr":[-256,0,255],"u8":255,"i8":-128,"u32":4294967295,"i32":-2147483648,"u64":18446744073709551615,"i64":-9223372036854775808,"u16_vla":[1,65535,1024],"i13_vla":[-4096,4095],"bool_vla":[true,false,true,true,false,false,true,false,true,true]}	8535810010C40F10C03FFF80FFFFFFFF00000080FFFFFFFFFFFFFFFF0000000000000080030100FFFF00040200F0FF29340D
+DSDL-BITS-MINMAX-2	ParityBitsInts	PARITY	ACCEPT	{"u1":0,"i2":1,"i5":15,"flags9":[false,true,false,true,false,false,true,true,false],"i7":63,"i13":4095,"u5_arr":[31,0,16],"i9_arr":[255,-1,-256],"u8":0,"i8":127,"u32":0,"i32":2147483647,"u64":81985529216486895,"i64":9223372036854775807,"u16_vla":[],"i13_vla":[],"bool_vla":[]}	7ACA7EFFEF03F8EF3F40007F00000000FFFFFF7FEFCDAB8967452301FFFFFFFFFFFFFF7F000000
+DSDL-BITS-MAXVLA	ParityBitsInts	PARITY	ACCEPT	{"u1":1,"i2":-1,"i5":0,"flags9":[true,true,true,true,true,true,true,true,true],"i7":0,"i13":-1,"u5_arr":[1,2,3],"i9_arr":[-128,128,-1],"u8":165,"i8":-42,"u32":2309737967,"i32":-1000000,"u64":9223372036854775809,"i64":-1,"u16_vla":[0,1,32768,65535],"i13_vla":[-4096,0,4095],"bool_vla":[true,true,false,true,false,false,true,false,true,false]}	07FF01FF3F880118D07FA5D6EFCDAB89C0BDF0FF0100000000000080FFFFFFFFFFFFFFFF04000001000080FFFF03001000FC3F85A500
+DSDL-BITS-REJ-VLA	ParityBitsInts	REJECT	REJECT_VLA_LEN	{}	7ACA7EFFEF03F8EF3F40007F00000000FFFFFF7FEFCDAB8967452301FFFFFFFFFFFFFF7F050000
+DSDL-SUNION-T0-TRUE	ParitySealedUnion	PARITY	ACCEPT	{"variant":"flag","value":true}	0001
+DSDL-SUNION-T0-FALSE	ParitySealedUnion	PARITY	ACCEPT	{"variant":"flag","value":false}	0000
+DSDL-SUNION-T1-MIN	ParitySealedUnion	PARITY	ACCEPT	{"variant":"signed_val","value":-4096}	010010
+DSDL-SUNION-T2-PACKED	ParitySealedUnion	PARITY	ACCEPT	{"variant":"packed_u5","value":[31,0,15]}	021F3C
+DSDL-SUNION-T3-CHILD	ParitySealedUnion	PARITY	ACCEPT	{"variant":"child","value":{"seq_no":77,"delta":-123}}	03040000004D00850F
+DSDL-SUNION-T4-VLA	ParitySealedUnion	PARITY	ACCEPT	{"variant":"items","value":[4660,43981,65535]}	04033412CDABFFFF
+DSDL-SUNION-REJ-TAG	ParitySealedUnion	REJECT	REJECT_TAG	{}	0500
+DSDL-EUNION-T0-U8	ParityExtentUnion	PARITY	ACCEPT	{"variant":"u8_val","value":254}	00FE
+DSDL-EUNION-T1-U64	ParityExtentUnion	PARITY	ACCEPT	{"variant":"u64_val","value":18364758544493064720}	011032547698BADCFE
+DSDL-EUNION-T2-FLAGS9	ParityExtentUnion	PARITY	ACCEPT	{"variant":"flags9","value":[true,false,true,true,false,true,false,false,true]}	022D01
+DSDL-EUNION-T3-VLA16	ParityExtentUnion	PARITY	ACCEPT	{"variant":"vla16","value":[10,200,3000,40000]}	03040A00C800B80B409C
+DSDL-EUNION-REJ-TAG	ParityExtentUnion	REJECT	REJECT_TAG	{}	0400
+DSDL-CHILD-FULL	ParityExtentChild	PARITY	ACCEPT	{"seq_no":43981,"delta":-1024}	CDAB000C
+DSDL-CHILD-ZEXT-2B	ParityExtentChild	DESER_ONLY	ACCEPT	{"seq_no":43981,"delta":0}	CDAB
+DSDL-CHILD-ZEXT-0B	ParityExtentChild	DESER_ONLY	ACCEPT	{"seq_no":0,"delta":0}	-
+DSDL-PARENT-FULL	ParityExtentParent	PARITY	ACCEPT	{"header":90,"nested_child":{"seq_no":100,"delta":-1},"nested_union":{"variant":"u64_val","value":81985529216486895},"child_vla":[{"seq_no":1,"delta":-2048},{"seq_no":2,"delta":2047}]}	5A040000006400FF0F0900000001EFCDAB8967452301020400000001000008040000000200FF07
+DSDL-PARENT-EVOLVED	ParityExtentParent	DESER_ONLY	ACCEPT	{"header":90,"nested_child":{"seq_no":999,"delta":-500},"nested_union":{"variant":"u64_val","value":81985529216486895},"child_vla":[{"seq_no":55,"delta":10}]}	5A08000000E7030C0EDEADBEEF0D00000001EFCDAB896745230101020304010400000037000A00
+DSDL-PARENT-CHILD-ZEXT	ParityExtentParent	DESER_ONLY	ACCEPT	{"header":126,"nested_child":{"seq_no":999,"delta":0},"nested_union":{"variant":"u8_val","value":66},"child_vla":[]}	7E02000000E70302000000004200
+DSDL-PARENT-REJ-DELIM-TRUNC	ParityExtentParent	REJECT	REJECT_DELIM_TRUNC	{}	5A1400000000000000000000000000

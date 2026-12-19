@@ -313,6 +313,87 @@ int main(int argc, char** argv) {
         struct CanardTransferMetadata meta = { CanardPriorityFast, CanardTransferKindMessage, 1238U, CANARD_NODE_ID_UNSET, 9 };
         if (send_transfer(fd, &ins, mem, &meta, good_pl, 16) != 0) return 1;
         printf("LC_ADVERSARIAL_AND_VALID_OK\n");
+    } else if (strcmp(mode, "tid_policy_tx") == 0) {
+        // Burst 1 (< timeout=200ms): 0, 15
+        struct CanardTransferMetadata m0 = { CanardPriorityNominal, CanardTransferKindMessage, 1239U, CANARD_NODE_ID_UNSET, 0 };
+        struct CanardTransferMetadata m15 = { CanardPriorityNominal, CanardTransferKindMessage, 1239U, CANARD_NODE_ID_UNSET, 15 };
+        uint8_t b0 = 0x10, b1 = 0x11;
+        if (send_transfer(fd, &ins, mem, &m0, &b0, 1) != 0) return 1;
+        usleep(15000);
+        if (send_transfer(fd, &ins, mem, &m15, &b1, 1) != 0) return 1;
+        usleep(350000); // > 200ms timeout
+
+        // Burst 2 (< timeout=200ms): 0, 0(dup), 16, 31
+        uint8_t b2 = 0x20, b3 = 0x21, b4 = 0x22, b5 = 0x23;
+        struct CanardTransferMetadata m16 = { CanardPriorityNominal, CanardTransferKindMessage, 1239U, CANARD_NODE_ID_UNSET, 16 };
+        struct CanardTransferMetadata m31 = { CanardPriorityNominal, CanardTransferKindMessage, 1239U, CANARD_NODE_ID_UNSET, 31 };
+        if (send_transfer(fd, &ins, mem, &m0, &b2, 1) != 0) return 1;
+        usleep(15000);
+        if (send_transfer(fd, &ins, mem, &m0, &b3, 1) != 0) return 1;
+        usleep(15000);
+        if (send_transfer(fd, &ins, mem, &m16, &b4, 1) != 0) return 1;
+        usleep(15000);
+        if (send_transfer(fd, &ins, mem, &m31, &b5, 1) != 0) return 1;
+        usleep(350000); // > 200ms timeout
+
+        // Post-timeout (> 200ms spacing between every transfer): 16, 31, 31(post-timeout dup), 0
+        uint8_t b6 = 0x30, b7 = 0x31, b8 = 0x32, b9 = 0x33;
+        if (send_transfer(fd, &ins, mem, &m16, &b6, 1) != 0) return 1;
+        usleep(350000);
+        if (send_transfer(fd, &ins, mem, &m31, &b7, 1) != 0) return 1;
+        usleep(350000);
+        if (send_transfer(fd, &ins, mem, &m31, &b8, 1) != 0) return 1;
+        usleep(350000);
+        if (send_transfer(fd, &ins, mem, &m0, &b9, 1) != 0) return 1;
+        printf("LC_TID_POLICY_TX_OK sent=10\n");
+    } else if (strcmp(mode, "tid_policy_lc_rx") == 0) {
+        struct CanardRxSubscription sub;
+        canardRxSubscribe(&ins, CanardTransferKindMessage, 1239U, 64U, 200000ULL, &sub);
+        printf("READY\n"); fflush(stdout);
+        // libcanard single-iface accepts 9 transfers: [0, 15, 0, 16, 31, 16, 31, 31, 0] (rejects only immediate dup 0 within 200ms)
+        const uint8_t expected_tids[9] = { 0, 15, 0, 16, 31, 16, 31, 31, 0 };
+        for (size_t i = 0; i < 9; i++) {
+            struct CanardRxTransfer tr;
+            if (rx_wait_transfer(fd, &ins, 10000, &tr) != 0) {
+                fprintf(stderr, "libcanard tid_policy RX stopped at index %zu\n", i);
+                return 1;
+            }
+            if (tr.metadata.transfer_id != expected_tids[i]) {
+                fprintf(stderr, "libcanard tid_policy mismatch at %zu: expected=%u got=%u\n",
+                        i, expected_tids[i], tr.metadata.transfer_id);
+                mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+                return 1;
+            }
+            mem_free(NULL, tr.payload.allocated_size, tr.payload.data);
+        }
+        printf("LC_TID_POLICY_RX_OK accepted=0,15,0,16,31,16,31,31,0\n");
+    } else if (strcmp(mode, "xsub_preempt_rx") == 0) {
+        struct CanardRxSubscription sub_low, sub_high;
+        canardRxSubscribe(&ins, CanardTransferKindMessage, 1237U, 64U, 2000000ULL, &sub_low);
+        canardRxSubscribe(&ins, CanardTransferKindMessage, 1240U, 64U, 2000000ULL, &sub_high);
+        printf("READY\n"); fflush(stdout);
+        struct CanardRxTransfer t1, t2;
+        if (rx_wait_transfer(fd, &ins, 10000, &t1) != 0) return 1;
+        if (rx_wait_transfer(fd, &ins, 10000, &t2) != 0) return 1;
+        uint8_t exp_high[10]; fill_pattern(exp_high, 10, 99);
+        uint8_t exp_low[16]; fill_pattern(exp_low, 16, 42);
+        if (t1.metadata.port_id != 1240U || t1.payload.size != 10U || memcmp(t1.payload.data, exp_high, 10U) != 0) {
+            fprintf(stderr, "Expected preempting high transfer 1240 (10B) first, got port=%u len=%zu\n",
+                    (unsigned) t1.metadata.port_id, t1.payload.size);
+            mem_free(NULL, t1.payload.allocated_size, t1.payload.data);
+            mem_free(NULL, t2.payload.allocated_size, t2.payload.data);
+            return 1;
+        }
+        if (t2.metadata.port_id != 1237U || t2.payload.size != 16U || memcmp(t2.payload.data, exp_low, 16U) != 0) {
+            fprintf(stderr, "Expected resumed low transfer 1237 (16B) second, got port=%u len=%zu\n",
+                    (unsigned) t2.metadata.port_id, t2.payload.size);
+            mem_free(NULL, t1.payload.allocated_size, t1.payload.data);
+            mem_free(NULL, t2.payload.allocated_size, t2.payload.data);
+            return 1;
+        }
+        mem_free(NULL, t1.payload.allocated_size, t1.payload.data);
+        mem_free(NULL, t2.payload.allocated_size, t2.payload.data);
+        printf("LC_XSUB_PREEMPT_RX_OK order=1240(prio1,10B),1237(prio6,16B)\n");
     } else {
         fprintf(stderr, "Unknown mode: %s\n", mode);
         close(fd);

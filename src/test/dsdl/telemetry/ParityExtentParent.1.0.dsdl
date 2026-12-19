@@ -1,0 +1,5 @@
+uint8 header
+ParityExtentChild.1.0 nested_child
+ParityExtentUnion.1.0 nested_union
+ParityExtentChild.1.0[<=2] child_vla
+@extent 128 * 8

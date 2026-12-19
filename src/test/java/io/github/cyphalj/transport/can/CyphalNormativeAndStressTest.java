@@ -538,4 +538,130 @@ class CyphalNormativeAndStressTest {
             assertEquals(1L, rx.getStatistics().getServiceMalformedFrames());
         }
     }
+    @Test
+    void threePublishersSameSubjectInterleavedAndMultiPriorityCanFdStressWithRecovery() {
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        InMemoryCanBus bus = new InMemoryCanBus();
+        CanDriverCapabilities fdCaps = CanDriverCapabilities.classicAndFd(512);
+        InMemoryCanDriver d1 = bus.createDriver(fdCaps, 512, false);
+        InMemoryCanDriver d2 = bus.createDriver(fdCaps, 512, false);
+        InMemoryCanDriver d3 = bus.createDriver(fdCaps, 512, false);
+        InMemoryCanDriver rxDrv = bus.createDriver(fdCaps, 512, false);
+        d1.open(); d2.open(); d3.open(); rxDrv.open();
+
+        CyphalMessageNodeLimits fdLimits = CyphalMessageNodeLimits.builder()
+                .transferIdTimeoutNanos(1_000_000L)
+                .incompleteTransferTimeoutNanos(1_000_000L)
+                .maximumReceiveSessions(8)
+                .maximumInFlightTransfers(16)
+                .maximumFramesPerTransfer(32)
+                .maximumTransferPayloadBytes(512)
+                .build();
+
+        try (CyphalMessageNode p1 = new CyphalMessageNode(d1, 11, CanFrame.Format.FD, clock::get, fdLimits);
+             CyphalMessageNode p2 = new CyphalMessageNode(d2, 12, CanFrame.Format.FD, clock::get, fdLimits);
+             CyphalMessageNode p3 = new CyphalMessageNode(d3, 13, CanFrame.Format.FD, clock::get, fdLimits);
+             CyphalMessageNode sub = new CyphalMessageNode(rxDrv, 40, CanFrame.Format.FD, clock::get, fdLimits)) {
+            final java.util.Map<Integer, List<Integer>> tidsBySource = new java.util.HashMap<Integer, List<Integer>>();
+            final List<Integer> sub2201Tids = new ArrayList<Integer>();
+            sub.subscribe(2200, new java.util.function.Consumer<CyphalMessage>() {
+                @Override
+                public void accept(CyphalMessage message) {
+                    List<Integer> list = tidsBySource.get(message.getSourceNodeId());
+                    if (list == null) {
+                        list = new ArrayList<Integer>();
+                        tidsBySource.put(message.getSourceNodeId(), list);
+                    }
+                    list.add(message.getTransferId());
+                    int expectedLen = message.getSourceNodeId() == 11 ? 73 : (message.getSourceNodeId() == 12 ? 150 : 12);
+                    assertTrue(message.getPayload().length >= expectedLen);
+                    assertArrayEquals(patternPayload(expectedLen, message.getSourceNodeId() * 100 + message.getTransferId()),
+                            java.util.Arrays.copyOf(message.getPayload(), expectedLen));
+                }
+            });
+            sub.subscribe(2201, new java.util.function.Consumer<CyphalMessage>() {
+                @Override
+                public void accept(CyphalMessage message) {
+                    sub2201Tids.add(message.getTransferId());
+                }
+            });
+
+            for (int step = 0; step < 35; step++) {
+                clock.addAndGet(1_000L);
+                assertTrue(p1.publishMessage(2200, step % 8, patternPayload(73, 1100 + (step & 31))).isFullyAcceptedByDriver());
+                assertTrue(p2.publishMessage(2200, (step + 3) % 8, patternPayload(150, 1200 + (step & 31))).isFullyAcceptedByDriver());
+                assertTrue(p3.publishMessage(2200, (step + 5) % 8, patternPayload(12, 1300 + (step & 31))).isFullyAcceptedByDriver());
+                assertTrue(p1.publishMessage(2201, 4, new byte[] {(byte) step}).isFullyAcceptedByDriver());
+                sub.pollAvailable();
+            }
+
+            assertEquals(35, tidsBySource.get(11).size());
+            assertEquals(35, tidsBySource.get(12).size());
+            assertEquals(35, tidsBySource.get(13).size());
+            assertEquals(35, sub2201Tids.size());
+            for (int step = 0; step < 35; step++) {
+                assertEquals(step & 31, tidsBySource.get(11).get(step).intValue());
+                assertEquals(step & 31, tidsBySource.get(12).get(step).intValue());
+                assertEquals(step & 31, tidsBySource.get(13).get(step).intValue());
+                assertEquals(step & 31, sub2201Tids.get(step).intValue());
+            }
+            assertEquals(0, sub.getStatistics().getInFlightTransfers());
+        }
+
+        InMemoryCanDriver rawTx = bus.createDriver(fdCaps, 64, false);
+        InMemoryCanDriver boundedRxDrv = bus.createDriver(fdCaps, 64, false);
+        rawTx.open(); boundedRxDrv.open();
+        CyphalMessageNodeLimits tightLimits = CyphalMessageNodeLimits.builder()
+                .transferIdTimeoutNanos(100L)
+                .incompleteTransferTimeoutNanos(100L)
+                .maximumReceiveSessions(2)
+                .maximumInFlightTransfers(2)
+                .maximumFramesPerTransfer(8)
+                .maximumTransferPayloadBytes(256)
+                .build();
+        try (CyphalMessageNode bounded = new CyphalMessageNode(boundedRxDrv, 41, CanFrame.Format.FD, clock::get, tightLimits)) {
+            final List<Integer> deliveredTids = new ArrayList<Integer>();
+            bounded.subscribe(2300, new java.util.function.Consumer<CyphalMessage>() {
+                @Override
+                public void accept(CyphalMessage message) {
+                    deliveredTids.add(message.getTransferId());
+                }
+            });
+
+            int lowId = CyphalCanId.message(6, 2300, 21).toCanIdentifier();
+            int highId = CyphalCanId.message(1, 2300, 21).toCanIdentifier();
+            List<CanFrame> lowFd = CanTransferCodec.encode(lowId, CanFrame.Format.FD, patternPayload(150, 1), 0);
+            List<CanFrame> highFd = CanTransferCodec.encode(highId, CanFrame.Format.FD, patternPayload(150, 2), 1);
+
+            clock.set(10_000_000L);
+            rawTx.send(lowFd.get(0));
+            bounded.pollAvailable();
+            clock.set(10_000_010L);
+            for (CanFrame f : highFd) rawTx.send(f);
+            bounded.pollAvailable();
+            assertEquals(0, deliveredTids.size());
+            assertEquals(1, bounded.getStatistics().getBufferedTransfers());
+
+            rawTx.send(CanTransferCodec.encode(CyphalCanId.message(4, 2300, 22).toCanIdentifier(),
+                    CanFrame.Format.FD, patternPayload(100, 3), 0).get(0));
+            rawTx.send(CanTransferCodec.encode(CyphalCanId.message(4, 2300, 23).toCanIdentifier(),
+                    CanFrame.Format.FD, patternPayload(100, 4), 0).get(0));
+            bounded.pollAvailable();
+            assertTrue(bounded.getStatistics().getEvictedReceiveStates() >= 1);
+
+            clock.set(10_000_500L);
+            bounded.poll();
+            assertEquals(0, bounded.getStatistics().getInFlightTransfers());
+            assertTrue(bounded.getStatistics().getTimedOutTransfers() >= 1);
+
+            int cleanId = CyphalCanId.message(2, 2300, 24).toCanIdentifier();
+            for (CanFrame f : CanTransferCodec.encode(cleanId, CanFrame.Format.FD, patternPayload(150, 5), 7)) {
+                rawTx.send(f);
+            }
+            bounded.pollAvailable();
+            assertTrue(deliveredTids.contains(7));
+            assertEquals(0, bounded.getStatistics().getInFlightTransfers());
+            assertEquals(0, bounded.getStatistics().getBufferedTransfers());
+        }
+    }
 }
