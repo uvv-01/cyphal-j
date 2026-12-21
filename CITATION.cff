@@ -12,3 +12,24 @@ abstract: >-
 authors:
   - family-names: "Singh"
     given-names: "Yuvraj"
+references:
+  - type: report
+    title: "Cyphal-J: Clean-Room Design, Dual-Oracle Cross-Language Conformance, and Runtime Evaluation of a Dependency-Free Java 8 Cyphal/CAN v1.0 Stack"
+    authors:
+      - family-names: "Singh"
+        given-names: "Yuvraj"
+    version: "v1.1"
+    year: 2026
+    date-released: "2026-12-21"
+    publisher:
+      name: "Zenodo"
+    doi: "10.5281/zenodo.25463222"
+    url: "https://zenodo.org/records/25463222"
+    license: "CC-BY-4.0"
+    identifiers:
+      - type: doi
+        value: "10.5281/zenodo.25463222"
+        description: "Zenodo v1.1 version DOI"
+      - type: doi
+        value: "10.5281/zenodo.25461287"
+        description: "Zenodo concept DOI resolving to the latest report version"

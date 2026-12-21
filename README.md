@@ -263,7 +263,38 @@ Start with the [Documentation Index](docs/README.md):
 
 ---
 
-## 10. References, Contributing, and License
+## 10. Research Publication
+
+An accompanying technical report documenting the clean-room architecture, dual-oracle cross-language conformance against `libcanard v4.0.0` and `PyCyphal v1.27.1`, JMH/JFR runtime profiling, and ARM64 QEMU execution of Cyphal-J `v0.2.0` is published on Zenodo (`v1.1`, CC BY 4.0):
+
+- **Report Title:** *Cyphal-J: Clean-Room Design, Dual-Oracle Cross-Language Conformance, and Runtime Evaluation of a Dependency-Free Java 8 Cyphal/CAN v1.0 Stack*
+- **Zenodo Record (`v1.1`):** [https://zenodo.org/records/25463222](https://zenodo.org/records/25463222)
+- **Version DOI (`v1.1`):** [`10.5281/zenodo.25463222`](https://doi.org/10.5281/zenodo.25463222)
+- **Concept DOI (All Versions):** [`10.5281/zenodo.25461287`](https://doi.org/10.5281/zenodo.25461287)
+
+*(Note: Research report version `v1.1` documents software baseline `v0.2.0`; the software release remains version `0.2.0` under Apache-2.0.)*
+
+**Citation Example (Report `v1.1`):**
+
+```text
+Singh, Y. (2026). Cyphal-J: Clean-Room Design, Dual-Oracle Cross-Language Conformance, and Runtime Evaluation of a Dependency-Free Java 8 Cyphal/CAN v1.0 Stack (Version v1.1). Zenodo. https://doi.org/10.5281/zenodo.25463222
+```
+
+```bibtex
+@techreport{singh2026cyphalj_v1_1,
+  author      = {Singh, Yuvraj},
+  title       = {{Cyphal-J}: Clean-Room Design, Dual-Oracle Cross-Language Conformance, and Runtime Evaluation of a Dependency-Free {Java 8} {Cyphal/CAN v1.0} Stack},
+  year        = {2026},
+  institution = {Zenodo},
+  version     = {v1.1},
+  doi         = {10.5281/zenodo.25463222},
+  url         = {https://zenodo.org/records/25463222}
+}
+```
+
+---
+
+## 11. References, Contributing, and License
 
 - **Upstream Ecosystem & References:**
   - [Cyphal Specification (OpenCyphal, CC BY 4.0)](https://opencyphal.org/specification/Cyphal_Specification.pdf)
